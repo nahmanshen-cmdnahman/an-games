@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <title>ריבועים זוהרים</title>
+        <script src="/bootstrap.js"></script>
+        <script src="/resizing_sdk.js"></script>
+        <style>
+            * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                background: #10131f;
+                color: #fff;
+                font-family: Arial, sans-serif;
+                text-align: center;
+                padding: 10px;
+                overflow-x: hidden;
+            }
+            h1 { margin: 6px 0; font-size: clamp(24px, 6vw, 36px); }
+            p { margin: 4px 0; }
+            #score { font-size: clamp(16px, 4.5vw, 20px); font-weight: bold; }
+            #wrap {
+                position: relative;
+                width: min(95vw, 600px);
+                aspect-ratio: 600 / 420;
+            }
+            canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
+                background: #1b2138;
+                border: 3px solid #5d6bff;
+                border-radius: 12px;
+                touch-action: none;
+                cursor: pointer;
+            }
+            #overlay {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                background: rgba(10, 12, 26, 0.82);
+                border-radius: 12px;
+                padding: 16px;
+            }
+            #overlay.hidden { display: none; }
+            #overlay .big { font-size: clamp(22px, 6vw, 34px); font-weight: bold; }
+            #overlay .small { font-size: clamp(14px, 4vw, 18px); line-height: 1.5; }
+            button {
+                margin-top: 10px;
+                padding: 12px 30px;
+                border: 0;
+                border-radius: 999px;
+                background: #5d6bff;
+                color: white;
+                font-size: 20px;
+                font-weight: bold;
+                cursor: pointer;
+                touch-action: manipulation;
+            }
+            button:active { transform: scale(0.97); }
+        </style>
+    </head>
+    <body>
+        <h1>🎯 ריבועים זוהרים</h1>
+        <p>הזיזו עם החצים, העכבר או האצבע — וירו בריבועים לפני שיגיעו אליכם!</p>
+        <p id="score">ניקוד: 0 | חיים: ❤️❤️❤️</p>
+        <div id="wrap">
+            <canvas id="game" width="600" height="420"></canvas>
+            <div id="overlay">
+                <div class="big" id="overlayTitle">מוכנים?</div>
+                <div class="small" id="overlayText">
+                    📱 בטלפון: גררו את האצבע כדי לזוז, הירי אוטומטי!<br />
+                    💻 במחשב: חצים או A/D לזוז, רווח לירות, או עכבר + לחיצה.
+                </div>
+                <button id="startBtn">▶️ התחילו לשחק</button>
+            </div>
+        </div>
+        <button id="restartBtn" style="display:none">🔄 משחק חדש</button>
+        <script>
+            const canvas = document.getElementById('game');
+            const ctx = canvas.getContext('2d');
+            const scoreEl = document.getElementById('score');
+            const overlay = document.getElementById('overlay');
+            const overlayTitle = document.getElementById('overlayTitle');
+            const overlayText = document.getElementById('overlayText');
+            const startBtn = document.getElementById('startBtn');
+            const restartBtn = document.getElementById('restartBtn');
+            const W = 600, H = 420;
+            let player, bullets, enemies, particles, keys, score, lives, running, spawnTimer, lastShot, startTime;
+            let pointerX = null, pointerDown = false;
+            let best = Number(localStorage.getItem('neonSquaresBest') || 0);
+
+            function reset() {
+                player = { x: 275, y: 380, w: 50, h: 20, speed: 7 };
+                bullets = [];
+                enemies = [];
+                particles = [];
+                keys = {};
+                score = 0;
+                lives = 3;
+                lastShot = 0;
+                startTime = performance.now();
+                updateScore();
+                draw();
+            }
+
+            function startGame() {
+                reset();
+                running = true;
+                overlay.classList.add('hidden');
+                restartBtn.style.display = '';
+                clearInterval(spawnTimer);
+                spawnTimer = setInterval(spawnEnemy, 900);
+                requestAnimationFrame(loop);
+            }
+
+            function endGame() {
+                running = false;
+                clearInterval(spawnTimer);
+                if (score > best) {
+                    best = score;
+                    localStorage.setItem('neonSquaresBest', String(best));
+                }
+                overlayTitle.textContent = 'המשחק נגמר!';
+                overlayText.innerHTML = 'הניקוד שלכם: <b>' + score + '</b><br />השיא שלכם: <b>' + best + '</b>';
+                startBtn.textContent = '🔄 שחקו שוב';
+                overlay.classList.remove('hidden');
+            }
+
+            function difficulty() {
+                const seconds = (performance.now() - startTime) / 1000;
+                return Math.min(1 + seconds / 45, 2.6);
+            }
+
+            function spawnEnemy() {
+                if (!running) return;
+                const d = difficulty();
+                enemies.push({
+                    x: Math.random() * (W - 40),
+                    y: -40,
+                    w: 40,
+                    h: 40,
+                    speed: (1.5 + Math.random() * 2) * d,
+                    color: ['#ff5c8a', '#ffd166', '#06d6a0', '#4cc9f0'][Math.floor(Math.random() * 4)],
+                });
+                clearInterval(spawnTimer);
+                spawnTimer = setInterval(spawnEnemy, Math.max(420, 900 / d));
+            }
+
+            function updateScore() {
+                scoreEl.textContent = 'ניקוד: ' + score + ' | חיים: ' + '❤️'.repeat(Math.max(lives, 0));
+            }
+
+            function shoot(now) {
+                if (!running || now - lastShot < 180) return;
+                lastShot = now;
+                bullets.push({ x: player.x + 22, y: player.y, w: 6, h: 14 });
+            }
+
+            document.addEventListener('keydown', (e) => {
+                if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+                keys[e.key.toLowerCase()] = true;
+                if (e.code !== 'Space') pointerX = null;
+                if (e.code === 'Space') shoot(performance.now());
+            });
+            document.addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
+
+            function pointerPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                return ((e.clientX - rect.left) / rect.width) * W;
+            }
+            canvas.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                canvas.setPointerCapture(e.pointerId);
+                pointerDown = true;
+                pointerX = pointerPos(e);
+            });
+            canvas.addEventListener('pointermove', (e) => {
+                if (e.pointerType === 'mouse' || pointerDown) pointerX = pointerPos(e);
+            });
+            ['pointerup', 'pointercancel'].forEach((ev) =>
+                canvas.addEventListener(ev, () => (pointerDown = false))
+            );
+            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', startGame);
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) keys = {};
+            });
+
+            function explode(x, y, color) {
+                for (let i = 0; i < 14; i++) {
+                    particles.push({
+                        x, y,
+                        vx: (Math.random() - 0.5) * 6,
+                        vy: (Math.random() - 0.5) * 6,
+                        life: 26,
+                        color,
+                    });
+                }
+            }
+
+            function draw() {
+                ctx.clearRect(0, 0, W, H);
+                ctx.fillStyle = '#5d6bff';
+                ctx.shadowColor = '#5d6bff';
+                ctx.shadowBlur = 14;
+                ctx.fillRect(player.x, player.y, player.w, player.h);
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#fff';
+                bullets.forEach((b) => ctx.fillRect(b.x, b.y, b.w, b.h));
+                enemies.forEach((enemy) => {
+                    ctx.fillStyle = enemy.color;
+                    ctx.shadowColor = enemy.color;
+                    ctx.shadowBlur = 12;
+                    ctx.fillRect(enemy.x, enemy.y, enemy.w, enemy.h);
+                });
+                ctx.shadowBlur = 0;
+                particles.forEach((p) => {
+                    ctx.globalAlpha = Math.max(p.life / 26, 0);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 5, 5);
+                });
+                ctx.globalAlpha = 1;
+            }
+
+            function loop(now) {
+                if (!running) return;
+                if (keys['arrowleft'] || keys['a']) player.x -= player.speed;
+                if (keys['arrowright'] || keys['d']) player.x += player.speed;
+                if (pointerX !== null) {
+                    const target = pointerX - player.w / 2;
+                    player.x += (target - player.x) * 0.35;
+                }
+                player.x = Math.max(0, Math.min(W - player.w, player.x));
+                if (pointerDown || keys[' ']) shoot(now);
+
+                bullets = bullets.filter((b) => b.y > -20);
+                bullets.forEach((b) => (b.y -= 9));
+                enemies.forEach((enemy) => (enemy.y += enemy.speed));
+                particles = particles.filter((p) => --p.life > 0);
+                particles.forEach((p) => { p.x += p.vx; p.y += p.vy; });
+
+                bullets.forEach((bullet) => {
+                    enemies.forEach((enemy) => {
+                        if (
+                            !enemy.dead &&
+                            bullet.x < enemy.x + enemy.w &&
+                            bullet.x + bullet.w > enemy.x &&
+                            bullet.y < enemy.y + enemy.h &&
+                            bullet.y + bullet.h > enemy.y
+                        ) {
+                            explode(enemy.x + 20, enemy.y + 20, enemy.color);
+                            enemy.dead = true;
+                            bullet.y = -9999;
+                            score += 10;
+                            updateScore();
+                        }
+                    });
+                });
+
+                enemies = enemies.filter((enemy) => {
+                    if (enemy.dead) return false;
+                    if (enemy.y > H) {
+                        lives--;
+                        updateScore();
+                        if (lives <= 0) endGame();
+                        return false;
+                    }
+                    return true;
+                });
+
+                draw();
+                if (running) requestAnimationFrame(loop);
+            }
+
+            reset();
+        </script>
+    </body>
+</html>

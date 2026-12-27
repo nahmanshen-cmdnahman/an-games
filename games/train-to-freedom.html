@@ -1,0 +1,2397 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>הרכבת אל החופש - חדר בריחה</title>
+    <!-- טעינת Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- טעינת Tone.js לאפקטים קוליים ללא קבצים חיצוניים -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- גופן עברי מודרני וקריא -->
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090a0c;
+            font-family: 'Heebo', sans-serif;
+            color: #e2e8f0;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* כוונת מרכזית */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.55);
+            border: 2px solid rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+            z-index: 10;
+            transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        #crosshair.interactive {
+            transform: translate(-50%, -50%) scale(1.85);
+            background: #f59e0b;
+            box-shadow: 0 0 14px rgba(245, 158, 11, 0.9);
+        }
+
+        /* תווית ריחוף מעל אובייקטים */
+        #hover-label {
+            position: fixed;
+            top: calc(50% + 22px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(12, 14, 18, 0.85);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            color: #fef3c7;
+            padding: 5px 14px;
+            border-radius: 999px;
+            font-size: 0.92rem;
+            font-weight: 500;
+            pointer-events: none;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            backdrop-filter: blur(4px);
+            white-space: nowrap;
+        }
+
+        #hover-label.visible {
+            opacity: 1;
+        }
+
+        /* הודעות עלילה / תגובות שחקן */
+        #message-box {
+            position: fixed;
+            bottom: 105px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(10, 12, 16, 0.95));
+            border-right: 4px solid #f59e0b;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            border-left: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 12px 22px;
+            border-radius: 12px;
+            max-width: min(90vw, 540px);
+            text-align: center;
+            font-size: 1.02rem;
+            line-height: 1.5;
+            color: #f8fafc;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
+            z-index: 15;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+
+        #message-box.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(-6px);
+        }
+
+        /* סרגל עליון (כותרת + כפתור פנס + רמז) */
+        #top-hud {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 12;
+            pointer-events: none;
+        }
+
+        .hud-pill {
+            pointer-events: auto;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(8px);
+            padding: 8px 16px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+        }
+
+        .hud-btn {
+            cursor: pointer;
+            background: linear-gradient(180deg, #334155, #1e293b);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #f8fafc;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 700;
+            transition: all 0.15s ease;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+        }
+
+        .hud-btn:hover {
+            border-color: #f59e0b;
+            transform: translateY(-1px);
+        }
+
+        .hud-btn.active {
+            background: linear-gradient(180deg, #d97706, #b45309);
+            border-color: #fde68a;
+            color: #fff;
+        }
+
+        /* סרגל מלאי תחתון */
+        #inventory-bar {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(12, 15, 22, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 8px 12px;
+            border-radius: 16px;
+            z-index: 12;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.75);
+        }
+
+        .inv-slot {
+            width: 64px;
+            height: 64px;
+            border-radius: 12px;
+            background: rgba(30, 41, 59, 0.65);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            position: relative;
+            padding: 4px;
+            text-align: center;
+        }
+
+        .inv-slot.has-item:hover {
+            border-color: rgba(245, 158, 11, 0.6);
+            background: rgba(51, 65, 85, 0.8);
+        }
+
+        .inv-slot.selected {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.22);
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.45);
+            transform: translateY(-3px);
+        }
+
+        .inv-icon {
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+
+        .inv-name {
+            font-size: 0.68rem;
+            margin-top: 4px;
+            color: #cbd5e1;
+            line-height: 1.1;
+        }
+
+        /* חלונות מודאליים (מנעול קומבינציה, מסך פתיחה, מסך ניצחון) */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 7, 10, 0.84);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            padding: 20px;
+        }
+
+        .modal-overlay.hidden {
+            display: none;
+        }
+
+        .modal-card {
+            background: linear-gradient(160deg, #1e2430, #11151c);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-radius: 20px;
+            padding: 28px 32px;
+            max-width: 480px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+        }
+
+        .modal-title {
+            font-size: 1.8rem;
+            font-weight: 900;
+            color: #f59e0b;
+            margin-bottom: 10px;
+        }
+
+        .modal-desc {
+            font-size: 1rem;
+            color: #cbd5e1;
+            line-height: 1.6;
+            margin-bottom: 22px;
+        }
+
+        .primary-btn {
+            background: linear-gradient(180deg, #f59e0b, #d97706);
+            color: #0f172a;
+            border: none;
+            padding: 13px 28px;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 1.1rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+        }
+
+        /* גלגלי מנעול המזוודה */
+        .lock-wheels {
+            display: flex;
+            justify-content: center;
+            gap: 14px;
+            margin: 22px 0;
+            direction: ltr;
+        }
+
+        .wheel-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #0b0e14;
+            border: 2px solid #475569;
+            border-radius: 12px;
+            padding: 8px;
+            width: 68px;
+        }
+
+        .wheel-btn {
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #334155;
+            width: 100%;
+            padding: 6px 0;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        .wheel-btn:hover {
+            background: #334155;
+        }
+
+        .wheel-digit {
+            font-size: 2rem;
+            font-weight: 900;
+            color: #fbbf24;
+            margin: 10px 0;
+            font-family: monospace;
+        }
+
+        /* פקדי מובייל (ג'ויסטיק וירטואלי) */
+        #mobile-controls {
+            display: none;
+            position: fixed;
+            bottom: 105px;
+            left: 20px;
+            right: 20px;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 14;
+        }
+
+        @media (pointer: coarse), (max-width: 768px) {
+            #mobile-controls {
+                display: flex;
+            }
+            .inv-slot {
+                width: 54px;
+                height: 54px;
+            }
+        }
+
+        .dpad {
+            pointer-events: auto;
+            display: grid;
+            grid-template-columns: repeat(3, 46px);
+            grid-template-rows: repeat(3, 46px);
+            gap: 4px;
+        }
+
+        .dpad-btn {
+            background: rgba(30, 41, 59, 0.72);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            color: white;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        .dpad-btn:active {
+            background: rgba(245, 158, 11, 0.65);
+        }
+
+        .controls-hint {
+            font-size: 0.82rem;
+            color: #94a3b8;
+            margin-top: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- כוונת ותווית אובייקט -->
+    <div id="crosshair"></div>
+    <div id="hover-label"></div>
+    <div id="message-box"></div>
+
+    <!-- ממשק עליון -->
+    <div id="top-hud">
+        <div class="hud-pill">
+            <span id="car-badge" style="color:#f59e0b; font-weight:900; white-space:nowrap;">🚂 קרון 05 / 01</span>
+            <span id="objective-text" style="font-size:0.86rem; color:#cbd5e1;">חקור את קרון המטען ומצא דרך להתקדם קדימה</span>
+        </div>
+        <div style="display:flex; gap:8px; pointer-events:auto;">
+            <button id="flashlight-btn" class="hud-btn" style="display:none;" onclick="toggleFlashlight()">🔦 פנס (F)</button>
+            <button id="hint-btn" class="hud-btn" onclick="showSmartHint()">💡 רמז</button>
+        </div>
+    </div>
+
+    <!-- סרגל מלאי -->
+    <div id="inventory-bar">
+        <div class="inv-slot" id="slot-0" onclick="selectSlot(0)"></div>
+        <div class="inv-slot" id="slot-1" onclick="selectSlot(1)"></div>
+        <div class="inv-slot" id="slot-2" onclick="selectSlot(2)"></div>
+        <div class="inv-slot" id="slot-3" onclick="selectSlot(3)"></div>
+    </div>
+
+    <!-- פקדי מגע למסכים ניידים -->
+    <div id="mobile-controls">
+        <div class="dpad">
+            <div></div>
+            <button class="dpad-btn" data-dir="forward">▲</button>
+            <div></div>
+            <button class="dpad-btn" data-dir="left">◀</button>
+            <button class="dpad-btn" data-dir="backward">▼</button>
+            <button class="dpad-btn" data-dir="right">▶</button>
+        </div>
+        <div style="pointer-events:auto; display:flex; align-items:flex-end;">
+            <button class="primary-btn" style="padding:14px 20px; font-size:0.95rem;" onclick="triggerCenterInteract()">בצע פעולה</button>
+        </div>
+    </div>
+
+    <!-- מסך פתיחה -->
+    <div id="start-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div style="font-size:2.6rem; margin-bottom:6px;">🚂</div>
+            <h1 class="modal-title">הרכבת אל החופש</h1>
+            <p class="modal-desc">
+                התעוררת בקרון המטען האחורי (קרון 05) של רכבת נטושה.
+                כדי להימלט, עליך לפלס את דרכך קדימה דרך כל <b>5 קרונות הרכבת</b> – מקרון המטען, דרך קרון הנוסעים, קרון המסעדה וקרון הבקרה, עד להנעת <b>הקטר הראשי (קרון 01)</b>!
+            </p>
+            <button class="primary-btn" onclick="startGame()">התחל מסע בריחה</button>
+            <div class="controls-hint">
+                תנועה: <b>WASD</b> או חצים | מבט: גרירת עכבר / הזזה | פעולה: לחיצה על חפצים | פנס: <b>F</b>
+            </div>
+        </div>
+    </div>
+
+    <!-- מנעול קומבינציה (מזוודה / כספת) -->
+    <div id="lock-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <h2 class="modal-title" id="lock-modal-title">מנעול קומבינציה</h2>
+            <p class="modal-desc" id="lock-modal-desc" style="margin-bottom:8px;">הזן את קוד 4 הספרות כדי לפתוח:</p>
+            <div class="lock-wheels">
+                <div class="wheel-col">
+                    <button class="wheel-btn" onclick="stepWheel(0, 1)">▲</button>
+                    <div class="wheel-digit" id="digit-0">0</div>
+                    <button class="wheel-btn" onclick="stepWheel(0, -1)">▼</button>
+                </div>
+                <div class="wheel-col">
+                    <button class="wheel-btn" onclick="stepWheel(1, 1)">▲</button>
+                    <div class="wheel-digit" id="digit-1">0</div>
+                    <button class="wheel-btn" onclick="stepWheel(1, -1)">▼</button>
+                </div>
+                <div class="wheel-col">
+                    <button class="wheel-btn" onclick="stepWheel(2, 1)">▲</button>
+                    <div class="wheel-digit" id="digit-2">0</div>
+                    <button class="wheel-btn" onclick="stepWheel(2, -1)">▼</button>
+                </div>
+                <div class="wheel-col">
+                    <button class="wheel-btn" onclick="stepWheel(3, 1)">▲</button>
+                    <div class="wheel-digit" id="digit-3">0</div>
+                    <button class="wheel-btn" onclick="stepWheel(3, -1)">▼</button>
+                </div>
+            </div>
+            <div style="display:flex; gap:12px; justify-content:center;">
+                <button class="primary-btn" onclick="checkLockCode()">פתח מנעול</button>
+                <button class="hud-btn" onclick="closeLockModal()">סגור</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- מסך ניצחון -->
+    <div id="win-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div style="font-size:3rem; margin-bottom:8px;">🏆</div>
+            <h2 class="modal-title">הנעת את הקטר ונמלטת!</h2>
+            <p class="modal-desc" id="win-stats">
+                עברת בהצלחה את כל 5 קרונות הרכבת, התנעת את מנועי הקטר הראשי ויצאת לדרך!
+            </p>
+            <button class="primary-btn" onclick="location.reload()">שחק שוב</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =========================================================================
+         * 1. מערכת שמע פרוצדורלית (Tone.js)
+         * =========================================================================
+         */
+        let audioReady = false;
+        let clickSynth, metalSynth, successSynth, errorSynth, ambientNoise;
+
+        function initAudio() {
+            if (audioReady) return;
+            try {
+                Tone.start();
+                clickSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.02,
+                    octaves: 3,
+                    envelope: { attack: 0.001, decay: 0.08, sustain: 0 }
+                }).toDestination();
+                clickSynth.volume.value = -10;
+
+                metalSynth = new Tone.MetalSynth({
+                    frequency: 180,
+                    envelope: { attack: 0.005, decay: 0.35, release: 0.1 },
+                    harmonicity: 5.1,
+                    modulationIndex: 22,
+                    resonance: 2200,
+                    octaves: 1.5
+                }).toDestination();
+                metalSynth.volume.value = -14;
+
+                successSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.02, decay: 0.3, sustain: 0.2, release: 0.8 }
+                }).toDestination();
+                successSynth.volume.value = -8;
+
+                errorSynth = new Tone.Synth({
+                    oscillator: { type: "sawtooth" },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.1 }
+                }).toDestination();
+                errorSynth.volume.value = -12;
+
+                const filter = new Tone.Filter(240, "lowpass").toDestination();
+                ambientNoise = new Tone.Noise("brown").connect(filter);
+                ambientNoise.volume.value = -24;
+                ambientNoise.start();
+
+                audioReady = true;
+            } catch (e) {
+                console.warn("Audio init skipped:", e);
+            }
+        }
+
+        function playSound(type) {
+            if (!audioReady) return;
+            try {
+                const now = Tone.now();
+                if (type === 'click') clickSynth.triggerAttackRelease("C3", "32n", now);
+                if (type === 'metal') metalSynth.triggerAttackRelease("C2", "16n", now);
+                if (type === 'error') errorSynth.triggerAttackRelease("G1", "8n", now);
+                if (type === 'horn') {
+                    successSynth.triggerAttackRelease(["F2", "A2", "C3"], "1n", now);
+                }
+                if (type === 'success') {
+                    successSynth.triggerAttackRelease(["C4", "E4", "G4", "B4"], "4n", now);
+                }
+            } catch (e) {}
+        }
+
+        /**
+         * =========================================================================
+         * 2. מחולל טקסטורות ושלטים (Procedural PBR Textures)
+         * =========================================================================
+         */
+        function createWoodTexture(baseHex, grainHex) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 140; i++) {
+                ctx.fillStyle = grainHex;
+                ctx.globalAlpha = Math.random() * 0.16;
+                const y = Math.random() * 512;
+                ctx.fillRect(0, y, 512, 1 + Math.random() * 3);
+            }
+            ctx.globalAlpha = 0.45;
+            ctx.fillStyle = '#0d0907';
+            for (let y = 0; y < 512; y += 64) {
+                ctx.fillRect(0, y, 512, 3);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createMetalTexture(baseHex, rustHex) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 450; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? rustHex : '#ffffff';
+                ctx.globalAlpha = Math.random() * 0.07;
+                ctx.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 18, 1 + Math.random() * 4);
+            }
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = '#111827';
+            for (let x = 24; x < 512; x += 64) {
+                ctx.beginPath();
+                ctx.arc(x, 20, 4, 0, Math.PI * 2);
+                ctx.arc(x, 492, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createPosterTexture(title, lines, bgHex = '#efe6d5', textHex = '#1f2937', glowHex = null) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 340;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = bgHex;
+            ctx.fillRect(0, 0, 512, 340);
+
+            ctx.strokeStyle = glowHex || '#475569';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(12, 12, 488, 316);
+
+            if (glowHex) {
+                ctx.shadowColor = glowHex;
+                ctx.shadowBlur = 16;
+            }
+            ctx.fillStyle = textHex;
+            ctx.font = 'bold 26px Heebo, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(title, 256, 54);
+
+            ctx.font = '20px Heebo, sans-serif';
+            lines.forEach((line, idx) => {
+                ctx.fillText(line, 256, 108 + idx * 42);
+            });
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createRouteMapTexture(uvRevealed) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 384;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#d6cbb5';
+            ctx.fillRect(0, 0, 512, 384);
+
+            for (let i = 0; i < 80; i++) {
+                ctx.fillStyle = '#8c7a5b';
+                ctx.globalAlpha = 0.08;
+                ctx.beginPath();
+                ctx.arc(Math.random() * 512, Math.random() * 384, 10 + Math.random() * 40, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            ctx.strokeStyle = '#3b2f2f';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(14, 14, 484, 356);
+
+            ctx.fillStyle = '#29201d';
+            ctx.font = 'bold 26px Heebo, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('מפת קווי רכבת צפון - 1978', 256, 54);
+
+            ctx.strokeStyle = '#991b1b';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(60, 140);
+            ctx.lineTo(180, 140);
+            ctx.lineTo(280, 220);
+            ctx.lineTo(440, 220);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.beginPath();
+            ctx.moveTo(90, 290);
+            ctx.lineTo(230, 260);
+            ctx.lineTo(390, 120);
+            ctx.stroke();
+
+            const stations = [
+                { x: 60, y: 140, name: 'תחנה א׳' },
+                { x: 180, y: 140, name: 'צומת הברזל' },
+                { x: 280, y: 220, name: 'מסוף 04' },
+                { x: 440, y: 220, name: 'הגבול' }
+            ];
+            stations.forEach(st => {
+                ctx.fillStyle = '#111827';
+                ctx.beginPath();
+                ctx.arc(st.x, st.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.font = '16px Heebo, sans-serif';
+                ctx.fillText(st.name, st.x, st.y - 14);
+            });
+
+            if (uvRevealed) {
+                ctx.save();
+                ctx.shadowColor = '#a855f7';
+                ctx.shadowBlur = 18;
+                ctx.fillStyle = '#e9d5ff';
+                ctx.font = 'bold 46px monospace';
+                ctx.fillText('CODE: 4 7 2 9', 256, 332);
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(105, 292, 302, 54);
+                ctx.restore();
+            } else {
+                ctx.fillStyle = 'rgba(130, 115, 95, 0.25)';
+                ctx.font = '15px Heebo, sans-serif';
+                ctx.fillText('(אזור דהוי - נדרשת תאורת ביקורת מיוחדת)', 256, 330);
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        /**
+         * =========================================================================
+         * 3. מצב המשחק ומערכת המלאי לכל 5 הקרונות
+         * =========================================================================
+         */
+        const gameState = {
+            started: false,
+            startTime: 0,
+            currentCar: 5, // מתחילים בקרון 05 ומתקדמים אל 04 -> 03 -> 02 -> 01 (הקטר)
+            hasFlashlight: false,
+            flashlightOn: false,
+            // קרון 05 - מטען
+            c5_crateOpened: false,
+            c5_leverAttached: false,
+            c5_doorOpen: false,
+            // קרון 04 - נוסעים
+            c4_cushionMoved: false,
+            c4_cabinetUnlocked: false,
+            c4_cabinetOpen: false,
+            c4_fuseInserted: false,
+            c4_suitcaseUnlocked: false,
+            c4_valveAttached: false,
+            c4_valveTurned: false,
+            c4_doorOpen: false,
+            // קרון 03 - מסעדה
+            c3_breakerSeq: [],
+            c3_neonOn: false,
+            c3_safeUnlocked: false,
+            c3_doorOpen: false,
+            // קרון 02 - בקרה ותקשורת
+            c2_freqStep: 0,
+            c2_radioTuned: false,
+            c2_wireCut: false,
+            c2_doorOpen: false,
+            // קרון 01 - הקטר הראשי
+            c1_keyInserted: false,
+            c1_throttleUp: false,
+            c1_brakeReleased: false,
+            c1_hornBlown: false,
+
+            inventory: [],
+            selectedItemId: null,
+            activeLockType: null, // 'suitcase' (4729) או 'safe' (8153)
+            lockDigits: [0, 0, 0, 0]
+        };
+
+        const ITEMS_DB = {
+            crowbar: { id: 'crowbar', name: 'לום ברזל', icon: '⛏️' },
+            hydroLever: { id: 'hydroLever', name: 'ידית הידראולית', icon: '🕹️' },
+            triangleKey: { id: 'triangleKey', name: 'מפתח משולש', icon: '🔑' },
+            fuse: { id: 'fuse', name: 'נתיך 30A', icon: '🔋' },
+            valveWheel: { id: 'valveWheel', name: 'גלגל שסתום', icon: '⚙️' },
+            keycard03: { id: 'keycard03', name: 'כרטיס גישה', icon: '💳' },
+            wireCutters: { id: 'wireCutters', name: 'קאטר חוטים', icon: '✂️' },
+            masterEngineKey: { id: 'masterEngineKey', name: 'מפתח הקטר', icon: '🗝️' }
+        };
+
+        function addToInventory(itemKey) {
+            const item = ITEMS_DB[itemKey];
+            if (!item || gameState.inventory.some(i => i.id === item.id)) return;
+            gameState.inventory.push(item);
+            gameState.selectedItemId = item.id;
+            renderInventory();
+            playSound('success');
+        }
+
+        function removeFromInventory(itemId) {
+            gameState.inventory = gameState.inventory.filter(i => i.id !== itemId);
+            if (gameState.selectedItemId === itemId) {
+                gameState.selectedItemId = gameState.inventory.length > 0 ? gameState.inventory[0].id : null;
+            }
+            renderInventory();
+        }
+
+        function selectSlot(index) {
+            if (index < gameState.inventory.length) {
+                const clicked = gameState.inventory[index];
+                gameState.selectedItemId = (gameState.selectedItemId === clicked.id) ? null : clicked.id;
+                playSound('click');
+                renderInventory();
+            }
+        }
+
+        function renderInventory() {
+            for (let i = 0; i < 4; i++) {
+                const slotEl = document.getElementById(`slot-${i}`);
+                const item = gameState.inventory[i];
+                if (item) {
+                    slotEl.className = 'inv-slot has-item' + (gameState.selectedItemId === item.id ? ' selected' : '');
+                    slotEl.innerHTML = `<div class="inv-icon">${item.icon}</div><div class="inv-name">${item.name}</div>`;
+                } else {
+                    slotEl.className = 'inv-slot';
+                    slotEl.innerHTML = '';
+                }
+            }
+        }
+
+        let msgTimeout;
+        function showMessage(text, duration = 4400) {
+            const box = document.getElementById('message-box');
+            box.textContent = text;
+            box.classList.add('show');
+            clearTimeout(msgTimeout);
+            msgTimeout = setTimeout(() => {
+                box.classList.remove('show');
+            }, duration);
+        }
+
+        function updateObjective(text) {
+            document.getElementById('objective-text').textContent = text;
+        }
+
+        function showSmartHint() {
+            playSound('click');
+            const c = gameState.currentCar;
+            if (c === 5) {
+                if (!gameState.hasFlashlight) {
+                    showMessage("רמז (קרון 05): קח את פנס השירות שעל ארגז העץ הקדמי.");
+                } else if (!gameState.c5_crateOpened && !gameState.inventory.some(i => i.id === 'crowbar')) {
+                    showMessage("רמז (קרון 05): מאחורי ארגזי המטען בצד שמאל מונח לום ברזל כבד.");
+                } else if (!gameState.c5_crateOpened) {
+                    showMessage("רמז (קרון 05): השתמש בלום הברזל כדי לפרוץ את ארגז הציוד המסומן בצד ימין.");
+                } else if (!gameState.c5_leverAttached) {
+                    showMessage("רמז (קרון 05): אסוף את הידית ההידראולית מתוך הארגז הפרוץ וחבר אותה לתיבת הפיקוד שליד הדלת.");
+                } else {
+                    showMessage("רמז (קרון 05): לחץ על הדלת הקדמית כדי לעבור אל קרון 04!");
+                }
+            } else if (c === 4) {
+                if (!gameState.c4_cushionMoved) {
+                    showMessage("רמז (קרון 04): הזז את כרית המושב הרופפת בצד ימין כדי לחשוף את החלל שמתחתיה.");
+                } else if (!gameState.c4_cabinetUnlocked) {
+                    showMessage("רמז (קרון 04): קח את המפתח המשולש שמתחת לכרית ופתח איתו את ארון השירות של הכרטיסן.");
+                } else if (!gameState.c4_fuseInserted) {
+                    showMessage("רמז (קרון 04): קח את הנתיך מתוך ארון השירות והכנס אותו ללוח החשמל שעל הקיר.");
+                } else if (!gameState.c4_suitcaseUnlocked) {
+                    showMessage("רמז (קרון 04): הבט במפת הקווים תחת תאורת ה-UV הסגולה והזן את הקוד (4729) במזוודה.");
+                } else if (!gameState.c4_valveTurned) {
+                    showMessage("רמז (קרון 04): חבר את גלגל השסתום לצינור שליד הדלת וסובב אותו כדי לשחרר את הלחץ.");
+                } else {
+                    showMessage("רמז (קרון 04): לחץ על הדלת הקדמית כדי לעבור לקרון 03 (קרון המסעדה)!");
+                }
+            } else if (c === 3) {
+                if (!gameState.c3_neonOn) {
+                    showMessage("רמז (קרון 03): קרא את לוח התפריט שעל הקיר והפעל את המפסקים לפי הסדר: שמאל, ימין, אמצע, שמאל.");
+                } else if (!gameState.c3_safeUnlocked) {
+                    showMessage("רמז (קרון 03): שלט הניאון חשף את קוד הכספת (8153). פתח את הכספת שעל הדלפק וקח את כרטיס הגישה.");
+                } else {
+                    showMessage("רמז (קרון 03): העבר את כרטיס הגישה בקורא שליד הדלת ועבור לקרון 02!");
+                }
+            } else if (c === 2) {
+                if (!gameState.c2_radioTuned) {
+                    showMessage("רמז (קרון 02): בדוק ביומן השידורים את תדר החירום (104.8) וסובב את חוגת הרדיו עד שתגיע אליו.");
+                } else if (!gameState.c2_wireCut) {
+                    showMessage("רמז (קרון 02): קח את קאטר החוטים שעל השולחן וחתוך את הכבל הכחול בתיבת האבטחה שליד הדלת.");
+                } else {
+                    showMessage("רמז (קרון 02): דלת הקטר פתוחה! היכנס אל קרון 01 – הקטר הראשי.");
+                }
+            } else if (c === 1) {
+                if (!gameState.c1_keyInserted) {
+                    showMessage("רמז (הקטר - קרון 01): קח את מפתח הקטר הראשי מתוך תא הכפפות/ארון הנהג והכנס אותו למתג ההתנעה.");
+                } else if (!gameState.c1_throttleUp) {
+                    showMessage("רמז (הקטר - קרון 01): דחוף קדימה את ידית המצערת הראשית בלוח המחוונים.");
+                } else if (!gameState.c1_brakeReleased) {
+                    showMessage("רמז (הקטר - קרון 01): שחרר את ידית בלם החירום האדומה.");
+                } else {
+                    showMessage("רמז (הקטר - קרון 01): הכל מוכן! לחץ על ידית צופר הקטר הירוקה כדי לצאת לדרך!");
+                }
+            }
+        }
+
+        /**
+         * =========================================================================
+         * 4. בניית הסצנה התלת-ממדית ומעבר בין 5 הקרונות
+         * =========================================================================
+         */
+        let scene, camera, renderer, raycaster;
+        let carWorldGroup = null;
+        const interactables = [];
+        let playerFlashlight, flickeringLight, uvSpotLight;
+        let animRefs = {};
+        let clock = new THREE.Clock();
+
+        const moveState = { forward: false, backward: false, left: false, right: false };
+        let yaw = 0;
+        let pitch = 0;
+        let isDragging = false;
+        let prevPointer = { x: 0, y: 0 };
+        let pointerDownPos = { x: 0, y: 0 };
+
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+            if (!container) return;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x07090e);
+            scene.fog = new THREE.FogExp2(0x090c12, 0.044);
+
+            const w = container.clientWidth || window.innerWidth || 800;
+            const h = container.clientHeight || window.innerHeight || 600;
+
+            camera = new THREE.PerspectiveCamera(68, w / h, 0.1, 60);
+            camera.position.set(0, 1.65, 4.4);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.22;
+            container.innerHTML = '';
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            raycaster.far = 4.4;
+
+            setupBaseLighting();
+            loadTrainCar(5); // מתחילים בקרון 05 (האחורי) ומתקדמים עד קרון 01 (הקטר)
+            setupControls();
+
+            window.addEventListener('resize', onWindowResize);
+            setTimeout(onWindowResize, 150);
+            animate();
+        }
+
+        function setupBaseLighting() {
+            const hemiLight = new THREE.HemisphereLight(0x526b8a, 0x1e1814, 0.65);
+            scene.add(hemiLight);
+
+            const moonLight1 = new THREE.DirectionalLight(0x7dd3fc, 0.9);
+            moonLight1.position.set(6, 4.5, 2);
+            moonLight1.castShadow = true;
+            scene.add(moonLight1);
+
+            const moonLight2 = new THREE.DirectionalLight(0x7dd3fc, 0.7);
+            moonLight2.position.set(6, 4.5, -3.5);
+            scene.add(moonLight2);
+
+            flickeringLight = new THREE.PointLight(0xfffbeb, 1.25, 10, 1.5);
+            flickeringLight.position.set(0, 2.55, 1.5);
+            flickeringLight.castShadow = true;
+            scene.add(flickeringLight);
+
+            const emergencyLight = new THREE.PointLight(0xef4444, 0.95, 5.5, 1.7);
+            emergencyLight.position.set(0, 2.45, -5.2);
+            scene.add(emergencyLight);
+
+            uvSpotLight = new THREE.SpotLight(0xa855f7, 0, 5, Math.PI / 4, 0.5, 1);
+            uvSpotLight.position.set(0.4, 2.3, -1.8);
+            uvSpotLight.target.position.set(-1.55, 1.55, -1.8);
+            scene.add(uvSpotLight);
+            scene.add(uvSpotLight.target);
+
+            playerFlashlight = new THREE.SpotLight(0xfff7ed, 0, 14, Math.PI / 5.5, 0.45, 1.2);
+            playerFlashlight.position.set(0.15, -0.1, 0);
+            playerFlashlight.target.position.set(0, -0.1, -5);
+            camera.add(playerFlashlight);
+            camera.add(playerFlashlight.target);
+            scene.add(camera);
+        }
+
+        function clearCurrentCar() {
+            if (carWorldGroup) {
+                scene.remove(carWorldGroup);
+            }
+            interactables.length = 0;
+            animRefs = {};
+            uvSpotLight.intensity = 0;
+            carWorldGroup = new THREE.Group();
+            scene.add(carWorldGroup);
+        }
+
+        function buildCarShell(wallColorHex, floorColorHex, hasPartition, isLocomotive = false) {
+            const woodDarkTex = createWoodTexture(floorColorHex, '#120c08');
+            woodDarkTex.repeat.set(4, 8);
+            const wallTex = isLocomotive
+                ? createMetalTexture(wallColorHex, '#451a03')
+                : createWoodTexture(wallColorHex, '#1e1610');
+            wallTex.repeat.set(6, 2);
+            const metalTex = createMetalTexture('#334155', '#7c2d12');
+            metalTex.repeat.set(4, 2);
+
+            const floorMat = new THREE.MeshStandardMaterial({ map: woodDarkTex, roughness: 0.85, metalness: 0.15 });
+            const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.68, metalness: isLocomotive ? 0.65 : 0.15 });
+            const metalMat = new THREE.MeshStandardMaterial({ map: metalTex, roughness: 0.48, metalness: 0.75 });
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7, metalness: 0.3 });
+
+            const carW = 3.2, carH = 2.75, carL = 11.6;
+
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(carW, 0.2, carL), floorMat);
+            floor.position.set(0, -0.1, 0);
+            floor.receiveShadow = true;
+            carWorldGroup.add(floor);
+
+            const ceiling = new THREE.Mesh(new THREE.BoxGeometry(carW, 0.18, carL), ceilingMat);
+            ceiling.position.set(0, carH + 0.05, 0);
+            carWorldGroup.add(ceiling);
+
+            // קיר אחורי
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(carW, carH, 0.2), metalMat);
+            backWall.position.set(0, carH / 2, carL / 2);
+            carWorldGroup.add(backWall);
+
+            // קיר קדמי (בקטר יש חלון חזית פנורמי רחב במקום דלת יציאה)
+            if (isLocomotive) {
+                const noseLower = new THREE.Mesh(new THREE.BoxGeometry(carW, 1.15, 0.25), metalMat);
+                noseLower.position.set(0, 0.575, -carL / 2);
+                const noseUpper = new THREE.Mesh(new THREE.BoxGeometry(carW, 0.55, 0.25), metalMat);
+                noseUpper.position.set(0, carH - 0.275, -carL / 2);
+                const centerPillar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.1, 0.25), metalMat);
+                centerPillar.position.set(0, 1.65, -carL / 2);
+                const frontGlass = new THREE.Mesh(
+                    new THREE.BoxGeometry(carW - 0.2, 1.05, 0.05),
+                    new THREE.MeshPhysicalMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.24, roughness: 0.2 })
+                );
+                frontGlass.position.set(0, 1.65, -carL / 2);
+                carWorldGroup.add(noseLower, noseUpper, centerPillar, frontGlass);
+            } else {
+                const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(1.05, carH, 0.2), metalMat);
+                frontLeft.position.set(-1.075, carH / 2, -carL / 2);
+                const frontRight = new THREE.Mesh(new THREE.BoxGeometry(1.05, carH, 0.2), metalMat);
+                frontRight.position.set(1.075, carH / 2, -carL / 2);
+                const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.2), metalMat);
+                frontHeader.position.set(0, carH - 0.275, -carL / 2);
+                carWorldGroup.add(frontLeft, frontRight, frontHeader);
+            }
+
+            // קירות צדדיים
+            [-carW / 2, carW / 2].forEach((xPos, idx) => {
+                const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, carL), wallMat);
+                lowerWall.position.set(xPos, 0.525, 0);
+                const upperWall = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.65, carL), wallMat);
+                upperWall.position.set(xPos, carH - 0.325, 0);
+                carWorldGroup.add(lowerWall, upperWall);
+
+                [-5.5, -3.2, -0.6, 1.5, 3.6, 5.5].forEach(pz => {
+                    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.05, 0.45), wallMat);
+                    pillar.position.set(xPos, 1.575, pz);
+                    carWorldGroup.add(pillar);
+                });
+
+                if (idx === 0) {
+                    const glass = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.04, 1.02, carL - 0.4),
+                        new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.28, roughness: 0.45 })
+                    );
+                    glass.position.set(xPos, 1.575, 0);
+                    carWorldGroup.add(glass);
+                }
+            });
+
+            if (hasPartition) {
+                const partLeft = new THREE.Mesh(new THREE.BoxGeometry(1.05, carH, 0.14), wallMat);
+                partLeft.position.set(-1.075, carH / 2, -0.6);
+                const partRight = new THREE.Mesh(new THREE.BoxGeometry(1.05, carH, 0.14), wallMat);
+                partRight.position.set(1.075, carH / 2, -0.6);
+                const partTop = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.14), wallMat);
+                partTop.position.set(0, carH - 0.275, -0.6);
+                carWorldGroup.add(partLeft, partRight, partTop);
+            }
+
+            const lampHousing = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.08, 1.3),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0xfef3c7, emissiveIntensity: 0.7 })
+            );
+            lampHousing.position.set(0, 2.68, 1.5);
+            carWorldGroup.add(lampHousing);
+
+            return { wallMat, metalMat, floorMat };
+        }
+
+        function buildForwardDoor(label, isUnlockedFn, onEnterNextCar, isOpenFlagKey) {
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.85 });
+            const doorPivot = new THREE.Group();
+            doorPivot.position.set(-0.52, 0, -5.72);
+
+            const doorMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.04, 2.15, 0.12),
+                new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.85 })
+            );
+            doorMesh.position.set(0.52, 1.075, 0);
+
+            const doorWindow = new THREE.Mesh(
+                new THREE.BoxGeometry(0.45, 0.65, 0.14),
+                new THREE.MeshPhysicalMaterial({ color: 0x0f172a, transparent: true, opacity: 0.45, roughness: 0.2 })
+            );
+            doorWindow.position.set(0.52, 1.55, 0);
+
+            const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.18), brassMat);
+            doorHandle.position.set(0.92, 1.05, 0.08);
+
+            doorPivot.add(doorMesh, doorWindow, doorHandle);
+            carWorldGroup.add(doorPivot);
+            animRefs.exitDoorPivot = doorPivot;
+            animRefs.isOpenFlagKey = isOpenFlagKey;
+
+            registerInteractable(doorMesh, {
+                id: 'carExitDoor',
+                label: label,
+                onInteract: () => {
+                    if (!isUnlockedFn()) return;
+                    if (!gameState[isOpenFlagKey]) {
+                        gameState[isOpenFlagKey] = true;
+                        playSound('success');
+                        showMessage("הדלת נפתחה! לחץ שוב כדי לעבור לקרון הבא.");
+                    } else {
+                        onEnterNextCar();
+                    }
+                }
+            }, doorPivot);
+        }
+
+        function loadTrainCar(carNumber) {
+            gameState.currentCar = carNumber;
+            clearCurrentCar();
+
+            camera.position.set(0, 1.65, 4.4);
+            yaw = 0;
+            pitch = 0;
+
+            const badge = document.getElementById('car-badge');
+            if (carNumber === 1) {
+                badge.textContent = "🚂 קרון 01 (הקטר)";
+            } else {
+                badge.textContent = `🚃 קרון 0${carNumber} / 01`;
+            }
+
+            if (carNumber === 5) buildCar05_Cargo();
+            if (carNumber === 4) buildCar04_Passenger();
+            if (carNumber === 3) buildCar03_Dining();
+            if (carNumber === 2) buildCar02_Control();
+            if (carNumber === 1) buildCar01_Locomotive();
+        }
+
+        /**
+         * -------------------------------------------------------------------------
+         * קרון 05: קרון המטען (התחלה - לום, ארגז פרוץ וידית הידראולית)
+         * -------------------------------------------------------------------------
+         */
+        function buildCar05_Cargo() {
+            const { metalMat } = buildCarShell('#3f352c', '#261e18', false, false);
+            updateObjective("קרון 05 (מטען): חפש ציוד בין הארגזים כדי לפתוח את המעבר לקרון 04");
+
+            const crateMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#78553a', '#3e2715'), roughness: 0.85 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.85 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.85 });
+
+            // ארגזי מטען פזורים
+            const cratesData = [
+                { x: -1.0, y: 0.45, z: 3.2, w: 0.9, h: 0.9, d: 0.9 },
+                { x: -1.0, y: 1.25, z: 3.2, w: 0.7, h: 0.7, d: 0.7 },
+                { x: 1.05, y: 0.5, z: 2.5, w: 0.85, h: 1.0, d: 1.1 },
+                { x: -1.05, y: 0.45, z: -0.5, w: 0.85, h: 0.9, d: 0.85 },
+                { x: 1.0, y: 0.45, z: -2.8, w: 0.9, h: 0.9, d: 0.9 }
+            ];
+            cratesData.forEach(c => {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), crateMat);
+                m.position.set(c.x, c.y, c.z);
+                m.castShadow = true;
+                carWorldGroup.add(m);
+            });
+
+            // 1. פנס שירות על הארגז השמאלי הקדמי
+            if (!gameState.hasFlashlight) {
+                const flGroup = new THREE.Group();
+                flGroup.position.set(-0.95, 0.94, -0.45);
+                flGroup.rotation.set(0, 0.4, Math.PI / 2);
+                const flBody = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 16), steelMat);
+                const flHead = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.035, 0.07, 16), brassMat);
+                flHead.position.y = 0.14;
+                flGroup.add(flBody, flHead);
+                carWorldGroup.add(flGroup);
+
+                registerInteractable(flBody, {
+                    id: 'flashlightPickup',
+                    label: 'פנס שירות כבד',
+                    onInteract: () => {
+                        flGroup.visible = false;
+                        removeInteractable('flashlightPickup');
+                        gameState.hasFlashlight = true;
+                        gameState.flashlightOn = true;
+                        playerFlashlight.intensity = 2.6;
+                        const btn = document.getElementById('flashlight-btn');
+                        btn.style.display = 'inline-block';
+                        btn.classList.add('active');
+                        playSound('success');
+                        showMessage("אספת פנס שירות! לחץ F להדלקה וכיבוי.");
+                    }
+                }, flGroup);
+            }
+
+            // 2. לום ברזל נשען בין הארגזים השמאליים (Z = 2.1)
+            const crowbarGroup = new THREE.Group();
+            crowbarGroup.position.set(-1.15, 0.42, 2.25);
+            crowbarGroup.rotation.set(0.25, 0.4, -0.2);
+            const barShaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.018, 0.018, 0.78, 12),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.8 })
+            );
+            const barHook = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.05), steelMat);
+            barHook.position.set(0.03, 0.38, 0);
+            barHook.rotation.z = -0.6;
+            crowbarGroup.add(barShaft, barHook);
+            carWorldGroup.add(crowbarGroup);
+
+            registerInteractable(barShaft, {
+                id: 'crowbarPickup',
+                label: 'לום ברזל כבד',
+                onInteract: () => {
+                    crowbarGroup.visible = false;
+                    removeInteractable('crowbarPickup');
+                    addToInventory('crowbar');
+                    showMessage("אספת לום ברזל! מתאים לפריצת ארגזים נעולים.");
+                }
+            }, crowbarGroup);
+
+            // 3. ארגז ציוד ממוסמר בצד ימין (Z = -0.2) ובתוכו ידית הידראולית
+            const lockedCrateGroup = new THREE.Group();
+            lockedCrateGroup.position.set(1.02, 0.42, -0.2);
+            const crateBox = new THREE.Mesh(
+                new THREE.BoxGeometry(0.82, 0.76, 0.82),
+                new THREE.MeshStandardMaterial({ map: createWoodTexture('#5c3a21', '#27170b'), roughness: 0.8 })
+            );
+            const crateLid = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.08, 0.86), metalMat);
+            crateLid.position.y = 0.41;
+
+            const leverInside = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.025, 0.025, 0.36, 12),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.4, metalness: 0.9 })
+            );
+            leverInside.position.set(0, 0.45, 0);
+            leverInside.rotation.z = Math.PI / 2;
+            leverInside.visible = false;
+
+            lockedCrateGroup.add(crateBox, crateLid, leverInside);
+            carWorldGroup.add(lockedCrateGroup);
+
+            registerInteractable(crateLid, {
+                id: 'nailedCrate',
+                label: 'ארגז ציוד ממוסמר',
+                onInteract: () => {
+                    if (gameState.c5_crateOpened) {
+                        showMessage("מכסה הארגז כבר נפרץ.");
+                        return;
+                    }
+                    if (gameState.selectedItemId === 'crowbar') {
+                        gameState.c5_crateOpened = true;
+                        removeFromInventory('crowbar');
+                        crateLid.position.set(0.35, 0.48, 0.25);
+                        crateLid.rotation.set(0.2, 0.4, -0.35);
+                        leverInside.visible = true;
+                        playSound('metal');
+                        showMessage("פרצת את הארגז בעזרת הלום! בפנים מונחת ידית הידראולית.");
+                    } else {
+                        playSound('error');
+                        showMessage("מכסה הארגז ממוסמר בחוזקה. דרוש לום ברזל כדי לפרוץ אותו.");
+                    }
+                }
+            });
+
+            registerInteractable(leverInside, {
+                id: 'hydroLeverPickup',
+                label: 'ידית הידראולית',
+                onInteract: () => {
+                    if (!gameState.c5_crateOpened) return;
+                    leverInside.visible = false;
+                    removeInteractable('hydroLeverPickup');
+                    addToInventory('hydroLever');
+                    showMessage("לקחת ידית הידראולית! חבר אותה לתיבת הפיקוד שליד הדלת הקדמית.");
+                }
+            });
+
+            // 4. תיבת פיקוד הידראולית ליד הדלת (Z = -5.62)
+            const hydroBox = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.44, 0.14),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.4 })
+            );
+            hydroBox.position.set(-0.78, 1.35, -5.62);
+            const attachedLever = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.32, 12),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9 })
+            );
+            attachedLever.position.set(-0.78, 1.42, -5.48);
+            attachedLever.rotation.x = 0.6;
+            attachedLever.visible = false;
+            carWorldGroup.add(hydroBox, attachedLever);
+
+            registerInteractable(hydroBox, {
+                id: 'hydroControl',
+                label: 'משאבת פתיחה הידראולית',
+                onInteract: () => {
+                    if (gameState.c5_leverAttached) {
+                        showMessage("המערכת ההידראולית פעילה! דלת המעבר לקרון 04 משוחררת.");
+                        return;
+                    }
+                    if (gameState.selectedItemId === 'hydroLever') {
+                        gameState.c5_leverAttached = true;
+                        removeFromInventory('hydroLever');
+                        attachedLever.visible = true;
+                        playSound('success');
+                        showMessage("הרכבת ומשכת את הידית ההידראולית! הדלת לקרון 04 שוחררה.");
+                        updateObjective("פתח את הדלת הקדמית ועבור אל קרון 04");
+                    } else {
+                        playSound('error');
+                        showMessage("חסרה ידית הפעלה במשאבה ההידראולית של הדלת.");
+                    }
+                }
+            });
+
+            buildForwardDoor(
+                'דלת מעבר לקרון 04',
+                () => {
+                    if (!gameState.c5_leverAttached) {
+                        playSound('error');
+                        showMessage("הדלת נעולה הידראולית. הפעל את משאבת הפתיחה שלידה.");
+                        return false;
+                    }
+                    return true;
+                },
+                () => {
+                    showMessage("עברת אל קרון 04 – קרון הנוסעים הישן!");
+                    loadTrainCar(4);
+                },
+                'c5_doorOpen'
+            );
+        }
+
+        /**
+         * -------------------------------------------------------------------------
+         * קרון 04: קרון הנוסעים (כרית מושב חלולה, מפתח משולש, UV ומזוודה 4729)
+         * -------------------------------------------------------------------------
+         */
+        function buildCar04_Passenger() {
+            const { metalMat } = buildCarShell('#4e3629', '#3b271c', true, false);
+            updateObjective("קרון 04 (נוסעים): חפש רמזים בתא הנוסעים ופתח את המעבר לקרון 03");
+
+            const leatherMat = new THREE.MeshStandardMaterial({ color: 0x451a1a, roughness: 0.65, metalness: 0.1 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.85 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.85 });
+            const redValveMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.6 });
+
+            [3.8, 1.3].forEach((bz, idx) => {
+                createCar04Bench(-1.02, bz, leatherMat, metalMat, false);
+                createCar04Bench(1.02, bz, leatherMat, metalMat, idx === 1);
+            });
+
+            // יומן משמרת על הספסל השמאלי
+            const noteTex = createPosterTexture('יומן משמרת - כרטיסן ראשי', [
+                '1. מפתח השירות המשולש נשמר מתחת למושב הימני.',
+                '2. ארון החשמל שבתא השירות מנותק (חסר נתיך).',
+                '3. כשהנתיך במקום, נורת ה-UV חושפת את הקוד על המפה.',
+                '4. ידית השסתום נמצאת בתוך המזוודה הנעולה.'
+            ]);
+            const noteMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), new THREE.MeshStandardMaterial({ map: noteTex, roughness: 0.9 }));
+            noteMesh.position.set(-0.95, 0.55, 1.3);
+            noteMesh.rotation.set(-Math.PI / 2, 0, -0.2);
+            carWorldGroup.add(noteMesh);
+
+            // מדפי מטען ומזוודה נעולה (קוד 4729)
+            const rackMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.85 });
+            [-1.32, 1.32].forEach(rx => {
+                const rack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 4.6), rackMat);
+                rack.position.set(rx, 2.02, 2.4);
+                carWorldGroup.add(rack);
+            });
+
+            const suitcaseGroup = new THREE.Group();
+            suitcaseGroup.position.set(-1.26, 2.21, 2.2);
+            suitcaseGroup.rotation.y = 0.12;
+            const caseBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.56), new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.78 }));
+            const caseLock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.14), brassMat);
+            caseLock.position.set(0.18, 0, 0);
+            suitcaseGroup.add(caseBody, caseLock);
+            carWorldGroup.add(suitcaseGroup);
+
+            registerInteractable(caseBody, {
+                id: 'lockedSuitcase',
+                label: 'מזוודת עור נעולה',
+                onInteract: () => {
+                    if (gameState.c4_suitcaseUnlocked) {
+                        showMessage("המזוודה כבר נפתחה.");
+                        return;
+                    }
+                    playSound('click');
+                    openLockModal('suitcase', 'מנעול המזוודה', 'הזן את קוד 4 הספרות שנחשף על מפת הקווים:');
+                }
+            }, suitcaseGroup);
+
+            // ארון שירות של הכרטיסן
+            const cabinetGroup = new THREE.Group();
+            cabinetGroup.position.set(1.42, 1.45, -2.3);
+            const cabBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.75, 0.55), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.7 }));
+            const fuseMeshInBox = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 12), brassMat);
+            fuseMeshInBox.position.set(-0.04, 0, 0);
+
+            const cabinetDoorPivot = new THREE.Group();
+            cabinetDoorPivot.position.set(-0.12, 0, -0.26);
+            const cabDoor = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.72, 0.52), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.8 }));
+            cabDoor.position.set(0, 0, 0.26);
+            cabinetDoorPivot.add(cabDoor);
+            cabinetGroup.add(cabBack, fuseMeshInBox, cabinetDoorPivot);
+            carWorldGroup.add(cabinetGroup);
+            animRefs.cabinetDoorPivot = cabinetDoorPivot;
+
+            registerInteractable(cabDoor, {
+                id: 'serviceCabinet',
+                label: 'ארון שירות נעול',
+                onInteract: () => {
+                    if (!gameState.c4_cabinetUnlocked) {
+                        if (gameState.selectedItemId === 'triangleKey') {
+                            gameState.c4_cabinetUnlocked = true;
+                            gameState.c4_cabinetOpen = true;
+                            removeFromInventory('triangleKey');
+                            playSound('metal');
+                            showMessage("המפתח המשולש פתח את ארון השירות! בפנים מונח נתיך חשמלי.");
+                        } else {
+                            playSound('error');
+                            showMessage("הארון נעול במנעול משולש של רכבת.");
+                        }
+                    }
+                }
+            }, cabinetDoorPivot);
+
+            registerInteractable(fuseMeshInBox, {
+                id: 'fusePickup',
+                label: 'נתיך חשמלי 30A',
+                onInteract: () => {
+                    if (!gameState.c4_cabinetOpen) return;
+                    fuseMeshInBox.visible = false;
+                    removeInteractable('fusePickup');
+                    addToInventory('fuse');
+                    showMessage("לקחת נתיך 30A! הכנס אותו ללוח החשמל שעל הקיר.");
+                }
+            });
+
+            // לוח חשמל ומפת UV
+            const fuseBoxGroup = new THREE.Group();
+            fuseBoxGroup.position.set(1.45, 1.5, -4.1);
+            const fbHousing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.42), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.8 }));
+            const fbIndicator = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 0.9 }));
+            fbIndicator.position.set(-0.08, 0.18, 0);
+            fuseBoxGroup.add(fbHousing, fbIndicator);
+            carWorldGroup.add(fuseBoxGroup);
+
+            const mapMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.95, 0.72),
+                new THREE.MeshStandardMaterial({ map: createRouteMapTexture(false), roughness: 0.85 })
+            );
+            mapMesh.position.set(-1.49, 1.58, -1.8);
+            mapMesh.rotation.y = Math.PI / 2;
+            carWorldGroup.add(mapMesh);
+
+            registerInteractable(fbHousing, {
+                id: 'fuseBox',
+                label: 'לוח חשמל ראשי',
+                onInteract: () => {
+                    if (gameState.c4_fuseInserted) {
+                        showMessage("לוח החשמל פעיל ותאורת ה-UV מאירה על המפה.");
+                        return;
+                    }
+                    if (gameState.selectedItemId === 'fuse') {
+                        gameState.c4_fuseInserted = true;
+                        removeFromInventory('fuse');
+                        fbIndicator.material.color.setHex(0x22c55e);
+                        fbIndicator.material.emissive.setHex(0x22c55e);
+                        uvSpotLight.intensity = 4.5;
+                        mapMesh.material.map = createRouteMapTexture(true);
+                        mapMesh.material.needsUpdate = true;
+                        playSound('success');
+                        showMessage("המתח חזר! תאורת UV סגולה חשפה קוד על מפת הקווים.");
+                    } else {
+                        playSound('error');
+                        showMessage("חסר נתיך ראשי בלוח החשמל.");
+                    }
+                }
+            }, fuseBoxGroup);
+
+            registerInteractable(mapMesh, {
+                id: 'routeMap',
+                label: 'מפת קווי רכבת צפון',
+                onInteract: () => {
+                    playSound('click');
+                    showMessage(gameState.c4_fuseInserted ? "תחת אור ה-UV מופיע הקוד: 4729 !" : "מפת קווים ישנה עם כתם דיו דהוי בתחתית.");
+                }
+            });
+
+            // צינור לחץ אוויר ושסתום
+            const pipeGroup = new THREE.Group();
+            pipeGroup.position.set(-0.78, 1.35, -5.62);
+            const verticalPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 12), steelMat);
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 12), brassMat);
+            stem.rotation.x = Math.PI / 2;
+            stem.position.z = 0.07;
+            const valveWheelOnPipe = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.022, 10, 20), redValveMat);
+            valveWheelOnPipe.position.set(0, 0, 0.13);
+            valveWheelOnPipe.visible = false;
+            pipeGroup.add(verticalPipe, stem, valveWheelOnPipe);
+            carWorldGroup.add(pipeGroup);
+            animRefs.valveWheelOnPipe = valveWheelOnPipe;
+
+            registerInteractable(stem, {
+                id: 'pressurePipe',
+                label: 'שסתום לחץ אוויר',
+                onInteract: () => {
+                    if (!gameState.c4_valveAttached) {
+                        if (gameState.selectedItemId === 'valveWheel') {
+                            gameState.c4_valveAttached = true;
+                            removeFromInventory('valveWheel');
+                            valveWheelOnPipe.visible = true;
+                            playSound('metal');
+                            showMessage("הרכבת את גלגל השסתום! לחץ עליו שוב כדי לשחרר לחץ.");
+                        } else {
+                            playSound('error');
+                            showMessage("חסרה ידית גלגל על ציר השסתום.");
+                        }
+                    } else if (!gameState.c4_valveTurned) {
+                        gameState.c4_valveTurned = true;
+                        playSound('success');
+                        showMessage("שחררת את לחץ האוויר! הדלת לקרון 03 נפתחה.");
+                    }
+                }
+            }, pipeGroup);
+
+            buildForwardDoor(
+                'דלת מעבר לקרון 03',
+                () => {
+                    if (!gameState.c4_valveTurned) {
+                        playSound('error');
+                        showMessage("הדלת נעולה בלחץ אוויר. שחרר את השסתום שלידה.");
+                        return false;
+                    }
+                    return true;
+                },
+                () => {
+                    showMessage("עברת אל קרון 03 – קרון המסעדה והמזנון!");
+                    loadTrainCar(3);
+                },
+                'c4_doorOpen'
+            );
+        }
+
+        function createCar04Bench(xPos, zPos, leatherMat, metalMat, hasSpecialCushion) {
+            const group = new THREE.Group();
+            group.position.set(xPos, 0, zPos);
+
+            if (hasSpecialCushion) {
+                const innerDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9, metalness: 0.3 });
+                const cavityBottom = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 0.62), metalMat);
+                cavityBottom.position.y = 0.14;
+                const wallFront = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.06), metalMat);
+                wallFront.position.set(0, 0.35, -0.28);
+                const wallBack = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.06), metalMat);
+                wallBack.position.set(0, 0.35, 0.28);
+                const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.50), metalMat);
+                wallLeft.position.set(-0.445, 0.35, 0);
+                const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.50), metalMat);
+                wallRight.position.set(0.445, 0.35, 0);
+                const cavityFloor = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.50), innerDarkMat);
+                cavityFloor.rotation.x = -Math.PI / 2;
+                cavityFloor.position.set(0, 0.285, 0);
+                group.add(cavityBottom, wallFront, wallBack, wallLeft, wallRight, cavityFloor);
+            } else {
+                const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.62), metalMat);
+                base.position.y = 0.21;
+                group.add(base);
+            }
+
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.14), leatherMat);
+            back.position.set(0, 0.78, 0.24);
+            const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.56), leatherMat);
+            cushion.position.set(0, 0.48, -0.02);
+            group.add(back, cushion);
+
+            if (hasSpecialCushion) {
+                const keyGroup = new THREE.Group();
+                keyGroup.position.set(xPos, 0.315, zPos - 0.02);
+                keyGroup.rotation.y = 0.35;
+                const brightBrassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x78350f, emissiveIntensity: 0.45, metalness: 0.9 });
+                const keyBow = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.009, 10, 20), brightBrassMat);
+                keyBow.rotation.x = Math.PI / 2;
+                keyBow.position.x = -0.06;
+                const keyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.10, 12), brightBrassMat);
+                keyShaft.rotation.z = Math.PI / 2;
+                const keyHead = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.036, 3), brightBrassMat);
+                keyHead.rotation.z = Math.PI / 2;
+                keyHead.position.x = 0.06;
+                const keyHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.20), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+                const keyGlow = new THREE.PointLight(0xfbbf24, 1.3, 0.9);
+                keyGlow.position.set(0, 0.12, 0);
+                keyGroup.add(keyBow, keyShaft, keyHead, keyHitbox, keyGlow);
+                keyGroup.visible = false;
+                carWorldGroup.add(keyGroup);
+
+                registerInteractable(cushion, {
+                    id: 'looseCushion',
+                    label: 'כרית מושב רופפת',
+                    onInteract: () => {
+                        if (!gameState.c4_cushionMoved) {
+                            gameState.c4_cushionMoved = true;
+                            cushion.position.x -= 0.42;
+                            cushion.position.y += 0.04;
+                            cushion.rotation.y = 0.32;
+                            keyGroup.visible = true;
+                            playSound('metal');
+                            showMessage("הזזת את הכרית וחשפת חלל ריק ובתוכו מפתח משולש!");
+                        }
+                    }
+                });
+
+                registerInteractable(keyHitbox, {
+                    id: 'triangleKeyPickup',
+                    label: 'מפתח שירות משולש',
+                    onInteract: () => {
+                        if (!gameState.c4_cushionMoved) return;
+                        keyGroup.visible = false;
+                        removeInteractable('triangleKeyPickup');
+                        addToInventory('triangleKey');
+                        showMessage("אספת מפתח שירות משולש!");
+                    }
+                }, keyGroup);
+            }
+
+            carWorldGroup.add(group);
+        }
+
+        /**
+         * -------------------------------------------------------------------------
+         * קרון 03: קרון המסעדה (רצף מתגים, שלט ניאון וכספת 8153)
+         * -------------------------------------------------------------------------
+         */
+        function buildCar03_Dining() {
+            buildCarShell('#592525', '#2a1814', false, false);
+            updateObjective("קרון 03 (מסעדה): הפעל את המפסקים לפי תפריט המזנון ופתח את הכספת");
+
+            const tableWood = new THREE.MeshStandardMaterial({ map: createWoodTexture('#451a1a', '#1f0909'), roughness: 0.6 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.85 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.85 });
+
+            // שולחנות אוכל זוגיים בצד שמאל
+            [3.2, 0.8].forEach(tz => {
+                const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, 0.9), tableWood);
+                tableTop.position.set(-1.05, 0.78, tz);
+                const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.76, 12), steelMat);
+                tableLeg.position.set(-1.05, 0.38, tz);
+                carWorldGroup.add(tableTop, tableLeg);
+            });
+
+            // דלפק בר/מזנון ארוך בצד ימין
+            const counter = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.98, 4.2), tableWood);
+            counter.position.set(1.05, 0.49, 1.5);
+            const counterTop = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 4.3), steelMat);
+            counterTop.position.set(1.05, 1.0, 1.5);
+            carWorldGroup.add(counter, counterTop);
+
+            // 1. לוח תפריט ונוהל הדלקת שלט המזנון על הקיר השמאלי
+            const menuTex = createPosterTexture('תפריט המזנון ונוהל פתיחה', [
+                'מנה מיוחדת: קפה שחור וכריך גבינה',
+                'להדלקת שלט הניאון של המזנון יש להרים',
+                'את 4 המתגים שעל הקיר לפי הסדר:',
+                'שמאל ➔ ימין ➔ אמצע ➔ שמאל'
+            ]);
+            const menuBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.65), new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.85 }));
+            menuBoard.position.set(-1.49, 1.62, 2.0);
+            menuBoard.rotation.y = Math.PI / 2;
+            carWorldGroup.add(menuBoard);
+
+            // 2. שלט ניאון על הקיר הימני (נדלק כשהרצף נכון וחושף 8153)
+            const neonOffTex = createPosterTexture('מזנון האקספרס', ['(השלט כבוי - הפעל מתגים)'], '#111827', '#475569');
+            const neonOnTex = createPosterTexture('מזנון האקספרס - פתוח!', ['קוד כספת הערב:', '8 1 5 3'], '#0f172a', '#38bdf8', '#0284c7');
+            const neonSign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.65), new THREE.MeshStandardMaterial({ map: neonOffTex, roughness: 0.4 }));
+            neonSign.position.set(1.49, 1.85, 1.5);
+            neonSign.rotation.y = -Math.PI / 2;
+            carWorldGroup.add(neonSign);
+
+            // 3. לוח 3 מפסקים על הקיר הימני (שמאל, אמצע, ימין)
+            const panelBox = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.72), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 }));
+            panelBox.position.set(1.48, 1.45, -1.2);
+            carWorldGroup.add(panelBox);
+
+            const switchPositions = [
+                { id: 'L', label: 'מפסק שמאלי', z: -0.95 },
+                { id: 'M', label: 'מפסק אמצעי', z: -1.20 },
+                { id: 'R', label: 'מפסק ימני', z: -1.45 }
+            ];
+            const targetSeq = ['L', 'R', 'M', 'L'];
+
+            switchPositions.forEach(sw => {
+                const lever = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.06), brassMat);
+                lever.position.set(1.40, 1.45, sw.z);
+                carWorldGroup.add(lever);
+
+                registerInteractable(lever, {
+                    id: `switch_${sw.id}`,
+                    label: sw.label,
+                    onInteract: () => {
+                        if (gameState.c3_neonOn) {
+                            showMessage("שלט הניאון כבר דולק וחושף את הקוד 8153.");
+                            return;
+                        }
+                        playSound('click');
+                        gameState.c3_breakerSeq.push(sw.id);
+                        const idx = gameState.c3_breakerSeq.length - 1;
+                        if (gameState.c3_breakerSeq[idx] !== targetSeq[idx]) {
+                            gameState.c3_breakerSeq = [];
+                            playSound('error');
+                            showMessage("הרצף שגוי! המפסקים התאפסו. בדוק שוב בתפריט (שמאל, ימין, אמצע, שמאל).");
+                        } else if (gameState.c3_breakerSeq.length === targetSeq.length) {
+                            gameState.c3_neonOn = true;
+                            neonSign.material.map = neonOnTex;
+                            neonSign.material.needsUpdate = true;
+                            playSound('success');
+                            showMessage("בינגו! שלט הניאון נדלק וחושף את קוד הכספת: 8153!");
+                        } else {
+                            showMessage(`לחיצה ${gameState.c3_breakerSeq.length} מתוך 4 נקלטה...`);
+                        }
+                    }
+                });
+            });
+
+            // 4. כספת מתכת על דלפק המזנון (Z = 0.2)
+            const safeMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.45, 0.45, 0.45),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.35 })
+            );
+            safeMesh.position.set(1.05, 1.25, 0.2);
+            carWorldGroup.add(safeMesh);
+
+            registerInteractable(safeMesh, {
+                id: 'diningSafe',
+                label: 'כספת המזנון',
+                onInteract: () => {
+                    if (gameState.c3_safeUnlocked) {
+                        showMessage("הכספת כבר נפתחה ולקחת את כרטיס הגישה.");
+                        return;
+                    }
+                    playSound('click');
+                    openLockModal('safe', 'כספת המזנון', 'הזן את קוד 4 הספרות משלט הניאון:');
+                }
+            });
+
+            // 5. קורא כרטיסים ליד הדלת לקרון 02
+            const cardReader = new THREE.Mesh(
+                new THREE.BoxGeometry(0.14, 0.26, 0.08),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1e3a8a, emissiveIntensity: 0.4 })
+            );
+            cardReader.position.set(-0.76, 1.38, -5.62);
+            carWorldGroup.add(cardReader);
+
+            registerInteractable(cardReader, {
+                id: 'cardReader03',
+                label: 'קורא כרטיסים אלקטרוני',
+                onInteract: () => {
+                    if (gameState.selectedItemId === 'keycard03') {
+                        removeFromInventory('keycard03');
+                        gameState.c3_doorOpen = true;
+                        playSound('success');
+                        showMessage("כרטיס הגישה אושר! הדלת לקרון 02 (קרון הבקרה) נפתחה.");
+                    } else if (gameState.c3_doorOpen) {
+                        showMessage("הדלת כבר פתוחה.");
+                    } else {
+                        playSound('error');
+                        showMessage("נדרש כרטיס גישה מגנטי מתוך הכספת.");
+                    }
+                }
+            });
+
+            buildForwardDoor(
+                'דלת מעבר לקרון 02',
+                () => {
+                    if (!gameState.c3_doorOpen) {
+                        playSound('error');
+                        showMessage("הדלת נעולה. העבר כרטיס גישה בקורא שלידה.");
+                        return false;
+                    }
+                    return true;
+                },
+                () => {
+                    showMessage("עברת אל קרון 02 – קרון התקשורת והבקרה!");
+                    loadTrainCar(2);
+                },
+                'c3_doorOpen'
+            );
+        }
+
+        /**
+         * -------------------------------------------------------------------------
+         * קרון 02: קרון התקשורת והבקרה (כיוון רדיו לתדר 104.8 וניתוק כבל)
+         * -------------------------------------------------------------------------
+         */
+        function buildCar02_Control() {
+            buildCarShell('#1e293b', '#0f172a', false, false);
+            updateObjective("קרון 02 (בקרה): כוון את הרדיו לתדר החירום ונטרל את נעילת הדלת");
+
+            const deskMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.45 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.3 });
+
+            // עמדות מחשב ותקשורת
+            const deskLeft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 3.6), deskMat);
+            deskLeft.position.set(-1.05, 0.425, 1.5);
+            const deskRight = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 3.6), deskMat);
+            deskRight.position.set(1.05, 0.425, -1.5);
+            carWorldGroup.add(deskLeft, deskRight);
+
+            // 1. יומן שידורים על השולחן השמאלי
+            const logTex = createPosterTexture('יומן קשר וחירום', [
+                'תדר חירום ארצי: 104.8 MHz',
+                'בעת נעילת חירום של דלת הקטר,',
+                'יש להאזין לשידור האוטומטי בתדר זה',
+                'ולנתק את הכבל המסומן בתיבת האבטחה.'
+            ], '#0f172a', '#e2e8f0', '#38bdf8');
+            const logMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.52), new THREE.MeshStandardMaterial({ map: logTex }));
+            logMesh.position.set(-1.02, 0.87, 2.2);
+            logMesh.rotation.set(-Math.PI / 2, 0, 0.15);
+            carWorldGroup.add(logMesh);
+
+            // 2. מכשיר קשר / רדיו עם תצוגת תדרים (88.0 -> 96.4 -> 104.8 -> 108.0)
+            const freqs = ['88.0 MHz', '96.4 MHz', '104.8 MHz', '108.0 MHz'];
+            const makeRadioScreen = (idx) => {
+                const tuned = idx === 2;
+                return createPosterTexture(
+                    `מקלט רדיו: ${freqs[idx]}`,
+                    tuned
+                        ? ['[אות חירום נקלט!]', 'הודעה: "לשחרור דלת הקטר', 'יש לחתוך את הכבל הכחול!"']
+                        : ['(רעש סטטי...)', 'לחץ על חוגת התדר לכיוון'],
+                    '#020617',
+                    tuned ? '#4ade80' : '#f59e0b',
+                    tuned ? '#16a34a' : null
+                );
+            };
+
+            const radioBox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.75), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85 }));
+            radioBox.position.set(-1.05, 1.08, 0.5);
+            const radioDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.38), new THREE.MeshStandardMaterial({ map: makeRadioScreen(gameState.c2_freqStep) }));
+            radioDisplay.position.set(-0.77, 1.10, 0.5);
+            radioDisplay.rotation.y = Math.PI / 2;
+            const radioDial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 16), brassMat);
+            radioDial.rotation.z = Math.PI / 2;
+            radioDial.position.set(-0.75, 0.92, 0.75);
+            carWorldGroup.add(radioBox, radioDisplay, radioDial);
+
+            registerInteractable(radioDial, {
+                id: 'radioDial',
+                label: 'חוגת כיוון תדר רדיו',
+                onInteract: () => {
+                    gameState.c2_freqStep = (gameState.c2_freqStep + 1) % freqs.length;
+                    radioDisplay.material.map = makeRadioScreen(gameState.c2_freqStep);
+                    radioDisplay.material.needsUpdate = true;
+                    if (gameState.c2_freqStep === 2) {
+                        gameState.c2_radioTuned = true;
+                        playSound('success');
+                        showMessage("קלטת שידור בתדר 104.8 MHz: 'חתוך את הכבל הכחול!'");
+                    } else {
+                        playSound('click');
+                        showMessage(`תדר נוכחי: ${freqs[gameState.c2_freqStep]}`);
+                    }
+                }
+            });
+
+            // 3. קאטר חוטים על השולחן הימני
+            const cuttersGroup = new THREE.Group();
+            cuttersGroup.position.set(1.02, 0.88, -1.2);
+            const handle1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.03), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+            handle1.rotation.y = 0.2;
+            const handle2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.03), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+            handle2.rotation.y = -0.2;
+            cuttersGroup.add(handle1, handle2);
+            carWorldGroup.add(cuttersGroup);
+
+            registerInteractable(handle1, {
+                id: 'cuttersPickup',
+                label: 'קאטר לחיתוך כבלים',
+                onInteract: () => {
+                    cuttersGroup.visible = false;
+                    removeInteractable('cuttersPickup');
+                    addToInventory('wireCutters');
+                    showMessage("אספת קאטר חוטים!");
+                }
+            }, cuttersGroup);
+
+            // 4. תיבת חיווט ואבטחה ליד הדלת לקטר (כבל אדום, כבל כחול, כבל צהוב)
+            const wireBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.12), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8 }));
+            wireBox.position.set(-0.82, 1.4, -5.62);
+            carWorldGroup.add(wireBox);
+
+            const wires = [
+                { color: 0xdc2626, name: 'כבל אדום', x: -0.92, correct: false },
+                { color: 0x2563eb, name: 'כבל כחול', x: -0.82, correct: true },
+                { color: 0xeab308, name: 'כבל צהוב', x: -0.72, correct: false }
+            ];
+            wires.forEach(w => {
+                const wireMesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.016, 0.016, 0.36, 10),
+                    new THREE.MeshStandardMaterial({ color: w.color, emissive: w.color, emissiveIntensity: 0.25 })
+                );
+                wireMesh.position.set(w.x, 1.4, -5.54);
+                carWorldGroup.add(wireMesh);
+
+                registerInteractable(wireMesh, {
+                    id: `wire_${w.color}`,
+                    label: w.name,
+                    onInteract: () => {
+                        if (gameState.c2_wireCut) {
+                            showMessage("מערכת הנעילה כבר נוטרלה.");
+                            return;
+                        }
+                        if (gameState.selectedItemId !== 'wireCutters') {
+                            playSound('error');
+                            showMessage("נדרש קאטר חוטים כדי לחתוך כבל.");
+                            return;
+                        }
+                        if (w.correct) {
+                            gameState.c2_wireCut = true;
+                            wireMesh.visible = false;
+                            removeFromInventory('wireCutters');
+                            playSound('success');
+                            showMessage("חתכת את הכבל הכחול! דלת הקטר הראשי (קרון 01) נפתחה!");
+                        } else {
+                            playSound('error');
+                            showMessage("זהירות! זה לא הכבל הנכון. האזן לשידור הרדיו בתדר 104.8 MHz.");
+                        }
+                    }
+                });
+            });
+
+            buildForwardDoor(
+                'דלת כניסה לקטר (קרון 01)',
+                () => {
+                    if (!gameState.c2_wireCut) {
+                        playSound('error');
+                        showMessage("הדלת נעולה אלקטרונית. נטרל את הכבל הנכון בתיבה שלידה.");
+                        return false;
+                    }
+                    return true;
+                },
+                () => {
+                    showMessage("הגעת לקרון 01 – הקטר הראשי של הרכבת!");
+                    loadTrainCar(1);
+                },
+                'c2_doorOpen'
+            );
+        }
+
+        /**
+         * -------------------------------------------------------------------------
+         * קרון 01: הקטר הראשי (שלב הסיום – מפתח התנעה, מצערת, בלם חירום וצופר)
+         * -------------------------------------------------------------------------
+         */
+        function buildCar01_Locomotive() {
+            buildCarShell('#1e293b', '#090d16', false, true);
+            updateObjective("קרון 01 (הקטר): התנע את המנועים, שחרר בלם חירום והפעל את הצופר!");
+
+            const consoleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.35 });
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.25 });
+
+            // לוח המחוונים הראשי בקדמת הקטר
+            const mainConsole = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 0.85), consoleMat);
+            mainConsole.position.set(0, 0.525, -5.1);
+            carWorldGroup.add(mainConsole);
+
+            // שלט הוראות הפעלת הקטר
+            const guideTex = createPosterTexture('נוהל התנעת הקטר הראשי (01)', [
+                'שלב 1: הכנס את מפתח ההתנעה לסוויץ׳.',
+                'שלב 2: דחוף קדימה את ידית המצערת.',
+                'שלב 3: שחרר את ידית בלם החירום האדומה.',
+                'שלב 4: לחץ על כפתור צופר היציאה הירוק!'
+            ], '#0f172a', '#fde68a', '#f59e0b');
+            const guideBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.68), new THREE.MeshStandardMaterial({ map: guideTex }));
+            guideBoard.position.set(-1.49, 1.65, -2.5);
+            guideBoard.rotation.y = Math.PI / 2;
+            carWorldGroup.add(guideBoard);
+
+            // 1. מפתח הקטר הראשי בתוך ארון ציוד בצד ימין
+            const keyCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.5, 0.45), consoleMat);
+            keyCabinet.position.set(1.45, 1.45, -2.2);
+            const masterKeyMesh = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 10, 20), brassMat);
+            masterKeyMesh.position.set(1.32, 1.45, -2.2);
+            masterKeyMesh.rotation.y = Math.PI / 2;
+            carWorldGroup.add(keyCabinet, masterKeyMesh);
+
+            registerInteractable(masterKeyMesh, {
+                id: 'masterKeyPickup',
+                label: 'מפתח התנעה ראשי של הקטר',
+                onInteract: () => {
+                    masterKeyMesh.visible = false;
+                    removeInteractable('masterKeyPickup');
+                    addToInventory('masterEngineKey');
+                    showMessage("אספת את מפתח ההתנעה הראשי של הקטר!");
+                }
+            });
+
+            // 2. סוויץ' התנעה על קונסולת הנהג
+            const ignitionSwitch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 16), brassMat);
+            ignitionSwitch.position.set(-0.85, 1.08, -4.95);
+            carWorldGroup.add(ignitionSwitch);
+
+            registerInteractable(ignitionSwitch, {
+                id: 'engineIgnition',
+                label: 'מתג התנעה ראשי',
+                onInteract: () => {
+                    if (gameState.c1_keyInserted) {
+                        showMessage("הקטר מותנע! עבור למצערת ולבלם החירום.");
+                        return;
+                    }
+                    if (gameState.selectedItemId === 'masterEngineKey') {
+                        gameState.c1_keyInserted = true;
+                        removeFromInventory('masterEngineKey');
+                        playSound('success');
+                        showMessage("מפתח הקטר סובב! המנועים מתחילים לגרגר.");
+                    } else {
+                        playSound('error');
+                        showMessage("נדרש מפתח ההתנעה הראשי של הקטר.");
+                    }
+                }
+            });
+
+            // 3. ידית מצערת (Throttle)
+            const throttleLever = new THREE.Mesh(
+                new THREE.BoxGeometry(0.08, 0.34, 0.08),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.8 })
+            );
+            throttleLever.position.set(-0.28, 1.18, -4.95);
+            throttleLever.rotation.x = 0.45;
+            carWorldGroup.add(throttleLever);
+
+            registerInteractable(throttleLever, {
+                id: 'engineThrottle',
+                label: 'ידית מצערת ראשית',
+                onInteract: () => {
+                    if (!gameState.c1_keyInserted) {
+                        playSound('error');
+                        showMessage("הכנס קודם את מפתח ההתנעה לסוויץ׳.");
+                        return;
+                    }
+                    if (!gameState.c1_throttleUp) {
+                        gameState.c1_throttleUp = true;
+                        throttleLever.rotation.x = -0.55;
+                        playSound('metal');
+                        showMessage("המצערת הועברה למצב נסיעה מלא!");
+                    }
+                }
+            });
+
+            // 4. ידית בלם חירום אדומה
+            const brakeLever = new THREE.Mesh(
+                new THREE.BoxGeometry(0.09, 0.36, 0.09),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.7 })
+            );
+            brakeLever.position.set(0.32, 1.18, -4.95);
+            brakeLever.rotation.x = 0.45;
+            carWorldGroup.add(brakeLever);
+
+            registerInteractable(brakeLever, {
+                id: 'emergencyBrake',
+                label: 'ידית בלם חירום',
+                onInteract: () => {
+                    if (!gameState.c1_throttleUp) {
+                        playSound('error');
+                        showMessage("העבר קודם את ידית המצערת למצב פעולה.");
+                        return;
+                    }
+                    if (!gameState.c1_brakeReleased) {
+                        gameState.c1_brakeReleased = true;
+                        brakeLever.rotation.x = -0.55;
+                        playSound('metal');
+                        showMessage("בלם החירום שוחרר! לחץ על כפתור הצופר הירוק כדי לצאת לדרך!");
+                    }
+                }
+            });
+
+            // 5. כפתור צופר יציאה ירוק (סיום המשחק)
+            const hornButton = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.11, 0.08, 20),
+                new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x15803d, emissiveIntensity: 0.6 })
+            );
+            hornButton.position.set(0.92, 1.08, -4.95);
+            carWorldGroup.add(hornButton);
+
+            registerInteractable(hornButton, {
+                id: 'locomotiveHorn',
+                label: 'צופר יציאה לדרך (סיום)',
+                onInteract: () => {
+                    if (!gameState.c1_brakeReleased) {
+                        playSound('error');
+                        showMessage("עליך להשלים קודם את שלבי ההתנעה, המצערת ושחרור הבלם!");
+                        return;
+                    }
+                    if (!gameState.c1_hornBlown) {
+                        gameState.c1_hornBlown = true;
+                        playSound('horn');
+                        const elapsedSec = Math.floor((Date.now() - gameState.startTime) / 1000);
+                        const mins = Math.floor(elapsedSec / 60);
+                        const secs = elapsedSec % 60;
+                        document.getElementById('win-stats').textContent =
+                            `הצלחת לפצח את כל 5 קרונות הרכבת ולהניע את הקטר הראשי תוך ${mins} דקות ו-${secs} שניות!`;
+                        setTimeout(() => {
+                            document.getElementById('win-modal').classList.remove('hidden');
+                        }, 1100);
+                    }
+                }
+            });
+        }
+
+        function registerInteractable(mesh, config, rootObj = null) {
+            mesh.userData.interactConfig = config;
+            mesh.userData.rootObj = rootObj || mesh;
+            interactables.push(mesh);
+        }
+
+        function removeInteractable(id) {
+            const idx = interactables.findIndex(m => m.userData.interactConfig.id === id);
+            if (idx !== -1) interactables.splice(idx, 1);
+        }
+
+        /**
+         * =========================================================================
+         * 5. לוגיקת מנעולי קומבינציה (מזוודה 4729 / כספת 8153)
+         * =========================================================================
+         */
+        function openLockModal(type, title, desc) {
+            gameState.activeLockType = type;
+            gameState.lockDigits = [0, 0, 0, 0];
+            for (let i = 0; i < 4; i++) {
+                document.getElementById(`digit-${i}`).textContent = '0';
+            }
+            document.getElementById('lock-modal-title').textContent = title;
+            document.getElementById('lock-modal-desc').textContent = desc;
+            document.getElementById('lock-modal').classList.remove('hidden');
+        }
+
+        function stepWheel(index, delta) {
+            playSound('click');
+            gameState.lockDigits[index] = (gameState.lockDigits[index] + delta + 10) % 10;
+            document.getElementById(`digit-${index}`).textContent = gameState.lockDigits[index];
+        }
+
+        function checkLockCode() {
+            const entered = gameState.lockDigits.join('');
+            if (gameState.activeLockType === 'suitcase') {
+                if (entered === '4729') {
+                    gameState.c4_suitcaseUnlocked = true;
+                    closeLockModal();
+                    addToInventory('valveWheel');
+                    showMessage("קליק! המזוודה נפתחה – מצאת בתוכה גלגל שסתום לחץ!");
+                } else {
+                    playSound('error');
+                    showMessage("הקוד שגוי. בדוק שוב את מפת הקווים תחת תאורת ה-UV.");
+                }
+            } else if (gameState.activeLockType === 'safe') {
+                if (entered === '8153') {
+                    gameState.c3_safeUnlocked = true;
+                    closeLockModal();
+                    addToInventory('keycard03');
+                    showMessage("הכספת נפתחה! מצאת בתוכה כרטיס גישה מגנטי לדלת.");
+                } else {
+                    playSound('error');
+                    showMessage("הקוד שגוי. בדוק את הקוד שעל שלט הניאון.");
+                }
+            }
+        }
+
+        function closeLockModal() {
+            document.getElementById('lock-modal').classList.add('hidden');
+        }
+
+        /**
+         * =========================================================================
+         * 6. שליטה, תנועה והקלקה (עכבר, מקלדת ומגע)
+         * =========================================================================
+         */
+        function startGame() {
+            initAudio();
+            playSound('metal');
+            document.getElementById('start-modal').classList.add('hidden');
+            gameState.started = true;
+            gameState.startTime = Date.now();
+            onWindowResize();
+            showMessage("אתה בקרון 05 (קרון המטען). מצא דרך לפתוח את הדלת ולהתקדם קדימה!", 4800);
+        }
+
+        function toggleFlashlight() {
+            if (!gameState.hasFlashlight) return;
+            gameState.flashlightOn = !gameState.flashlightOn;
+            playerFlashlight.intensity = gameState.flashlightOn ? 2.6 : 0;
+            const btn = document.getElementById('flashlight-btn');
+            btn.classList.toggle('active', gameState.flashlightOn);
+            playSound('click');
+        }
+
+        function setupControls() {
+            // מקלדת (תמיכה במקשים באנגלית ובעברית)
+            window.addEventListener('keydown', (e) => {
+                if (!gameState.started) return;
+                const k = e.key.toLowerCase();
+                if (k === 'w' || k === "'" || e.key === 'ArrowUp') moveState.forward = true;
+                if (k === 's' || k === 'ד' || e.key === 'ArrowDown') moveState.backward = true;
+                if (k === 'a' || k === 'ש' || e.key === 'ArrowLeft') moveState.left = true;
+                if (k === 'd' || k === 'ג' || e.key === 'ArrowRight') moveState.right = true;
+                if (k === 'f' || k === 'כ') toggleFlashlight();
+            });
+
+            window.addEventListener('keyup', (e) => {
+                const k = e.key.toLowerCase();
+                if (k === 'w' || k === "'" || e.key === 'ArrowUp') moveState.forward = false;
+                if (k === 's' || k === 'ד' || e.key === 'ArrowDown') moveState.backward = false;
+                if (k === 'a' || k === 'ש' || e.key === 'ArrowLeft') moveState.left = false;
+                if (k === 'd' || k === 'ג' || e.key === 'ArrowRight') moveState.right = false;
+            });
+
+            // סיבוב מצלמה והקלקה על אובייקטים
+            const dom = renderer.domElement;
+
+            dom.addEventListener('pointerdown', (e) => {
+                if (!gameState.started) return;
+                isDragging = true;
+                prevPointer = { x: e.clientX, y: e.clientY };
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!gameState.started) return;
+                if (isDragging) {
+                    const dx = e.clientX - prevPointer.x;
+                    const dy = e.clientY - prevPointer.y;
+                    yaw -= dx * 0.0032;
+                    pitch -= dy * 0.0032;
+                    pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, pitch));
+                    prevPointer = { x: e.clientX, y: e.clientY };
+                }
+                updateHoverRay(e.clientX, e.clientY);
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (!gameState.started) return;
+                const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                if (isDragging && dist < 8) {
+                    // הקלקה נקייה - בדיקת פגיעה באובייקט אינטראקטיבי
+                    performRaycastClick(e.clientX, e.clientY);
+                }
+                isDragging = false;
+            });
+
+            // כפתורי D-Pad למובייל
+            document.querySelectorAll('.dpad-btn').forEach(btn => {
+                const dir = btn.dataset.dir;
+                btn.addEventListener('pointerdown', (e) => { e.stopPropagation(); moveState[dir] = true; });
+                btn.addEventListener('pointerup', (e) => { e.stopPropagation(); moveState[dir] = false; });
+                btn.addEventListener('pointerleave', () => { moveState[dir] = false; });
+            });
+        }
+
+        function getIntersectedObject(clientX, clientY) {
+            if (!raycaster || !camera) return null;
+            const ndc = new THREE.Vector2(
+                (clientX / window.innerWidth) * 2 - 1,
+                -(clientY / window.innerHeight) * 2 + 1
+            );
+            raycaster.setFromCamera(ndc, camera);
+            const hits = raycaster.intersectObjects(interactables, false);
+            return hits.length > 0 ? hits[0].object : null;
+        }
+
+        function updateHoverRay(clientX, clientY) {
+            const hit = getIntersectedObject(clientX, clientY);
+            const crosshair = document.getElementById('crosshair');
+            const label = document.getElementById('hover-label');
+
+            if (hit && hit.userData.interactConfig) {
+                crosshair.classList.add('interactive');
+                label.textContent = hit.userData.interactConfig.label;
+                label.classList.add('visible');
+                document.body.style.cursor = 'pointer';
+            } else {
+                crosshair.classList.remove('interactive');
+                label.classList.remove('visible');
+                document.body.style.cursor = isDragging ? 'grabbing' : 'grab';
+            }
+        }
+
+        function performRaycastClick(clientX, clientY) {
+            const hit = getIntersectedObject(clientX, clientY);
+            if (hit && hit.userData.interactConfig) {
+                hit.userData.interactConfig.onInteract();
+            }
+        }
+
+        function triggerCenterInteract() {
+            performRaycastClick(window.innerWidth / 2, window.innerHeight / 2);
+        }
+
+        function updateMovement(dt) {
+            const speed = 2.85 * dt;
+            const forwardVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+            const rightVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+            const nextPos = camera.position.clone();
+            if (moveState.forward) nextPos.addScaledVector(forwardVec, speed);
+            if (moveState.backward) nextPos.addScaledVector(forwardVec, -speed);
+            if (moveState.right) nextPos.addScaledVector(rightVec, speed);
+            if (moveState.left) nextPos.addScaledVector(rightVec, -speed);
+
+            nextPos.x = Math.max(-1.05, Math.min(1.05, nextPos.x));
+            nextPos.z = Math.max(-4.65, Math.min(5.2, nextPos.z));
+
+            // מחיצה פנימית קיימת רק בקרון 04
+            if (gameState.currentCar === 4 && Math.abs(nextPos.z - (-0.6)) < 0.28 && Math.abs(nextPos.x) > 0.46) {
+                if (Math.abs(camera.position.z - (-0.6)) >= 0.28) {
+                    nextPos.z = camera.position.z;
+                } else {
+                    nextPos.x = camera.position.x;
+                }
+            }
+
+            camera.position.copy(nextPos);
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        }
+
+        function onWindowResize() {
+            if (!renderer || !camera) return;
+            const container = document.getElementById('canvas-container');
+            const w = (container && container.clientWidth) || window.innerWidth || 800;
+            const h = (container && container.clientHeight) || window.innerHeight || 600;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+
+        /**
+         * =========================================================================
+         * 7. לולאת אנימציה ראשית
+         * =========================================================================
+         */
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            if (gameState.started) {
+                updateMovement(dt);
+            }
+
+            if (flickeringLight) {
+                const flicker = Math.sin(elapsed * 19) * Math.cos(elapsed * 7.3);
+                flickeringLight.intensity = flicker > 0.88 ? 0.4 : 1.25;
+            }
+
+            if (gameState.currentCar === 4 && gameState.c4_cabinetOpen && animRefs.cabinetDoorPivot) {
+                animRefs.cabinetDoorPivot.rotation.y = THREE.MathUtils.lerp(animRefs.cabinetDoorPivot.rotation.y, 1.85, dt * 5);
+            }
+
+            if (gameState.currentCar === 4 && gameState.c4_valveTurned && animRefs.valveWheelOnPipe) {
+                animRefs.valveWheelOnPipe.rotation.z = THREE.MathUtils.lerp(animRefs.valveWheelOnPipe.rotation.z, Math.PI * 2, dt * 4);
+            }
+
+            if (animRefs.exitDoorPivot && animRefs.isOpenFlagKey && gameState[animRefs.isOpenFlagKey]) {
+                animRefs.exitDoorPivot.rotation.y = THREE.MathUtils.lerp(animRefs.exitDoorPivot.rotation.y, -1.65, dt * 3.5);
+            }
+
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', initScene);
+        } else {
+            initScene();
+        }
+    </script>
+</body>
+</html>

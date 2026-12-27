@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>כבו את האורות</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b1f3b;--off:#2d3463;--on:#ffd166;--ink:#f4f4fb;--mute:#a9aed6;--win:#06d6a0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:Rubik,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;text-align:center}
+h1{margin:0;font-size:2.3rem;font-weight:900}
+p{margin:0;color:var(--mute);max-width:34ch}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:8px 14px;background:var(--off);color:var(--ink)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button.sel{background:var(--ink);color:var(--bg);font-weight:700}
+#board{display:grid;gap:8px;width:min(86vw,380px);aspect-ratio:1;direction:ltr}
+.c{border-radius:14px;background:var(--off);padding:0;transition:background .15s,transform .15s}
+.c.on{background:var(--on);box-shadow:0 0 18px rgba(255,209,102,.55)}
+.c:active{transform:scale(.94)}
+#msg{min-height:1.5em;font-weight:700}
+#msg.win{color:var(--win)}
+@media (prefers-reduced-motion:reduce){.c{transition:none}}
+</style>
+</head>
+<body>
+<h1>כבו את האורות</h1>
+<p>לחיצה על משבצת הופכת אותה ואת שכנותיה. כבו את כולן.</p>
+<div class="bar" id="sizes" role="group" aria-label="גודל לוח"></div>
+<div class="bar"><span>מהלכים: <b id="moves">0</b></span><span>שיא: <b id="best">-</b></span><button id="new">משחק חדש</button></div>
+<div id="board"></div>
+<div id="msg" role="status"></div>
+<script>
+let n=4,g=[],moves=0,over=false,cells=[];
+const $=id=>document.getElementById(id);
+const K='lightsout-best-';
+const getBest=()=>{try{return localStorage.getItem(K+n)}catch(e){return null}};
+const setBest=v=>{try{localStorage.setItem(K+n,v)}catch(e){}};
+function press(i,j){[[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(([a,b])=>{const x=i+a,y=j+b;if(x>=0&&y>=0&&x<n&&y<n)g[x][y]=!g[x][y]})}
+function refresh(){
+  cells.forEach((c,k)=>{const i=Math.floor(k/n),j=k%n,v=g[i][j];c.classList.toggle('on',v);c.setAttribute('aria-label',`שורה ${i+1}, עמודה ${j+1}, ${v?'דולקת':'כבויה'}`)});
+  $('moves').textContent=moves;$('best').textContent=getBest()||'-';
+}
+function start(){
+  g=Array.from({length:n},()=>Array(n).fill(false));
+  do{for(let k=0;k<n*n;k++)if(Math.random()<.5)press(Math.floor(k/n),k%n)}while(g.flat().every(v=>!v));
+  moves=0;over=false;
+  const b=$('board');b.style.gridTemplateColumns=`repeat(${n},1fr)`;b.innerHTML='';cells=[];
+  for(let k=0;k<n*n;k++){const c=document.createElement('button');c.className='c';c.onclick=()=>play(Math.floor(k/n),k%n);b.appendChild(c);cells.push(c)}
+  $('msg').textContent='';$('msg').className='';
+  document.querySelectorAll('#sizes button').forEach(x=>x.classList.toggle('sel',+x.dataset.n===n));
+  refresh();
+}
+function play(i,j){
+  if(over)return;
+  press(i,j);moves++;
+  if(g.flat().every(v=>!v)){
+    over=true;
+    const bs=getBest();
+    if(!bs||moves<+bs)setBest(moves);
+    $('msg').textContent=`כל הכבוד! פתרתם ב-${moves} מהלכים`;$('msg').className='win';
+  }
+  refresh();
+}
+[3,4,5].forEach(s=>{const b=document.createElement('button');b.dataset.n=s;b.textContent=`${s}×${s}`;b.onclick=()=>{n=s;start()};$('sizes').appendChild(b)});
+$('new').onclick=start;
+start();
+</script>
+<script>document.body.insertAdjacentHTML('beforeend','<a href="https://an-games.vercel.app" title="חזרה לדף הבית" style="position:fixed;top:5px;right:5px;z-index:9999"><img src="https://an-games.vercel.app/logos/app.png" alt="חזרה לדף הבית" style="width:48px;height:48px;display:block"></a>')</script>
+</body>
+</html>

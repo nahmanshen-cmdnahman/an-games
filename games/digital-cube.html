@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>קובייה הונגרית 3D ולימוד פתירה | אן משחקים</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-main: #0b1120;
+      --bg-card: #131c31;
+      --bg-elevated: #1e293b;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Heebo', sans-serif;
+      background-color: var(--bg-main);
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mono-ltr {
+      font-family: 'JetBrains Mono', monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    /* Custom Scrollbar for Lessons */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Canvas Container */
+    #canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 320px;
+      background: radial-gradient(circle at 50% 45%, #1e293b 0%, #0b1120 78%);
+      border-radius: 1.25rem;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Tactical Cube Control Buttons */
+    .move-btn {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 1px solid #334155;
+      box-shadow: 0 3px 0 #020617, 0 4px 10px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .move-btn:hover {
+      border-color: #38bdf8;
+      background: linear-gradient(180deg, #26354d 0%, #162033 100%);
+    }
+
+    .move-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #020617;
+    }
+
+    .move-btn.highlight-next {
+      border-color: #fbbf24;
+      background: linear-gradient(180deg, #78350f 0%, #451a03 100%);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.5), 0 3px 0 #020617;
+      animation: pulseGold 1.4s infinite;
+    }
+
+    @keyframes pulseGold {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    /* Confetti / Victory Banner Animation */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.85) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 selection:bg-sky-500 selection:text-white">
+
+  <!-- Top Navigation & Brand Header -->
+  <header class="w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <!-- Mini Rubik's SVG Icon -->
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#ef4444" stroke="none"/>
+            <rect x="14" y="3" width="7" height="7" rx="1.5" fill="#facc15" stroke="none"/>
+            <rect x="3" y="14" width="7" height="7" rx="1.5" fill="#22c55e" stroke="none"/>
+            <rect x="14" y="14" width="7" height="7" rx="1.5" fill="#3b82f6" stroke="none"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold tracking-wider uppercase px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-400 border border-sky-500/30">אן משחקים</span>
+            <h1 class="text-base sm:text-lg font-extrabold text-white leading-tight">קובייה הונגרית 3D</h1>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">סימולטור תלת-ממדי + מדריך אינטראקטיבי לפתירה</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button id="tab-play" onclick="switchMode('play')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-sky-500 text-slate-950 shadow-md">
+          ⏱️ משחק חופשי ואתגר
+        </button>
+        <button id="tab-learn" onclick="switchMode('learn')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white">
+          🎓 שיעורי פתירה (6 שלבים)
+        </button>
+      </div>
+
+      <!-- Personal Best Records Badge -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-slate-950/80 border border-slate-800 px-3 py-1.5 rounded-xl text-xs">
+        <div class="flex items-center gap-1.5" title="שיא זמן אישי">
+          <span class="text-amber-400 text-sm">🏆</span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">שיא זמן</div>
+            <div id="best-time-display" class="font-bold text-amber-300 mono-ltr text-xs sm:text-sm">--:--.--</div>
+          </div>
+        </div>
+        <div class="w-px h-6 bg-slate-800"></div>
+        <div class="flex items-center gap-1.5" title="שיא מינימום מהלכים">
+          <span class="text-emerald-400 text-sm">⚡</span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">שיא מהלכים</div>
+            <div id="best-moves-display" class="font-bold text-emerald-300 mono-ltr text-xs sm:text-sm">--</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- Left / Top Section: Interactive 3D Canvas & Controls (7 columns on desktop) -->
+    <section class="lg:col-span-7 flex flex-col gap-3">
+      <!-- Canvas Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-2 sm:p-3 shadow-xl flex flex-col flex-1">
+        <!-- Top Overlay Bar inside Canvas Card -->
+        <div class="flex items-center justify-between gap-2 pb-2 px-1">
+          <!-- Timer & Moves Counter -->
+          <div class="flex items-center gap-2 sm:gap-3">
+            <div class="bg-slate-950 border border-slate-800 px-3 py-1 rounded-xl flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-slate-500" id="timer-dot"></span>
+              <span id="timer-display" class="mono-ltr text-base sm:text-xl font-extrabold text-white">00:00.00</span>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 px-3 py-1 rounded-xl text-xs sm:text-sm">
+              <span class="text-slate-400">מהלכים:</span>
+              <span id="moves-display" class="mono-ltr font-bold text-sky-400 mr-1">0</span>
+            </div>
+          </div>
+
+          <!-- Camera & Reset Quick Buttons -->
+          <div class="flex items-center gap-1.5">
+            <button onclick="resetCamera()" title="אפס זווית מצלמה" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1">
+              <span>🎥</span>
+              <span class="hidden sm:inline">אפס מבט</span>
+            </button>
+            <button onclick="resetCubeSolved()" title="החזר קובייה למצב פתור" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1">
+              <span>✨</span>
+              <span class="hidden sm:inline">קובייה פתורה</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Viewport -->
+        <div id="canvas-wrapper" class="flex-1 min-h-[300px] sm:min-h-[380px] border border-slate-800/80">
+          <canvas id="cube-canvas"></canvas>
+
+          <!-- Gesture Hint Overlay -->
+          <div class="absolute bottom-2.5 right-3 left-3 flex items-center justify-between pointer-events-none text-[11px] text-slate-400/90">
+            <span class="bg-slate-950/75 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-slate-800/70">
+              👆 גרור על הרקע לסיבוב 3D • גרור על מדבקה לסיבוב שכבה
+            </span>
+            <span id="cube-status-pill" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-lg font-bold">
+              מצב: פתורה ✓
+            </span>
+          </div>
+
+          <!-- Toast / Feedback Banner -->
+          <div id="toast-banner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-2xl border backdrop-blur-md animate-pop whitespace-nowrap">
+          </div>
+
+          <!-- Solved Celebration Modal Overlay -->
+          <div id="victory-overlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30 flex items-center justify-center p-4">
+            <div class="bg-slate-900 border-2 border-amber-400/60 rounded-2xl p-5 max-w-sm w-full text-center shadow-2xl animate-pop">
+              <div class="text-4xl mb-2">🎉🏆🎉</div>
+              <h2 class="text-xl sm:text-2xl font-black text-white mb-1">כל הכבוד! פתרת את הקובייה!</h2>
+              <p id="victory-record-msg" class="text-xs sm:text-sm text-amber-300 font-bold mb-4"></p>
+              <div class="grid grid-cols-2 gap-2.5 bg-slate-950 p-3 rounded-xl border border-slate-800 mb-4">
+                <div>
+                  <div class="text-xs text-slate-400">זמן פתירה</div>
+                  <div id="victory-time" class="mono-ltr text-lg font-extrabold text-sky-400">00:00.00</div>
+                </div>
+                <div>
+                  <div class="text-xs text-slate-400">סך מהלכים</div>
+                  <div id="victory-moves" class="mono-ltr text-lg font-extrabold text-emerald-400">0</div>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="closeVictoryAndScramble()" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-slate-950 font-extrabold text-sm shadow-lg transition">
+                  ערבב שוב 🔄
+                </button>
+                <button onclick="closeVictory()" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">
+                  סגור
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Touch & Click Face Controls Grid -->
+        <div class="mt-3 pt-2 border-t border-slate-800/80">
+          <div class="flex items-center justify-between mb-2 px-1">
+            <span class="text-xs font-bold text-slate-300">כפתורי שליטה בשכבות (מגע ומקלדת):</span>
+            <span class="text-[11px] text-slate-400 hidden sm:inline">תג (<span class="mono-ltr text-amber-400">'</span>) = נגד כיוון השעון</span>
+          </div>
+
+          <!-- 12 Standard Moves Grid (6 Clockwise + 6 Counter-Clockwise) -->
+          <div class="grid grid-cols-6 gap-1.5 sm:gap-2" dir="ltr">
+            <!-- Clockwise Row -->
+            <button data-move="U" onclick="handleUserMove('U')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-white">U</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">למעלה</span>
+            </button>
+            <button data-move="D" onclick="handleUserMove('D')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-yellow-300">D</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">למטה</span>
+            </button>
+            <button data-move="R" onclick="handleUserMove('R')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-red-400">R</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">ימין</span>
+            </button>
+            <button data-move="L" onclick="handleUserMove('L')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-orange-400">L</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">שמאל</span>
+            </button>
+            <button data-move="F" onclick="handleUserMove('F')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-emerald-400">F</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">חזית</span>
+            </button>
+            <button data-move="B" onclick="handleUserMove('B')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-sky-400">B</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">אחור</span>
+            </button>
+
+            <!-- Counter-Clockwise (Prime) Row -->
+            <button data-move="U'" onclick="handleUserMove('U\'')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-white">U'</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">למעלה'</span>
+            </button>
+            <button data-move="D'" onclick="handleUserMove('D\'')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-yellow-300">D'</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">למטה'</span>
+            </button>
+            <button data-move="R'" onclick="handleUserMove('R\'')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-red-400">R'</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">ימין'</span>
+            </button>
+            <button data-move="L'" onclick="handleUserMove('L\'')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-orange-400">L'</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">שמאל'</span>
+            </button>
+            <button data-move="F'" onclick="handleUserMove('F\'')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-emerald-400">F'</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">חזית'</span>
+            </button>
+            <button data-move="B'" onclick="handleUserMove('B\'')" class="move-btn py-2 sm:py-2.5 rounded-xl flex flex-col items-center justify-center">
+              <span class="mono-ltr text-sm sm:text-base font-extrabold text-sky-400">B'</span>
+              <span class="text-[10px] text-slate-400" dir="rtl">אחור'</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right / Bottom Section: Mode Panel (Free Play vs Interactive Lessons) (5 columns) -->
+    <aside class="lg:col-span-5 flex flex-col gap-3">
+
+      <!-- MODE A: FREE PLAY & SPEEDCUBE PANEL -->
+      <div id="panel-play" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-white">אתגר מהירות ומשחק חופשי</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">ערבב את הקובייה, תכנן את המהלכים ונסה לשבור את השיא האישי שלך!</p>
+          </div>
+          <span class="text-2xl">🧊</span>
+        </div>
+
+        <!-- Scramble Action Box -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-300">רצף ערבוב אחרון:</span>
+            <button onclick="undoLastMove()" id="undo-btn" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">
+              ↩️ בטל מהלך אחרון
+            </button>
+          </div>
+          <div id="scramble-sequence-box" class="mono-ltr text-xs sm:text-sm text-sky-300 bg-slate-900/90 p-2.5 rounded-lg border border-slate-800/90 min-h-[38px] flex items-center justify-center text-center">
+            לחץ על "ערבב קובייה" להתחלת אתגר
+          </div>
+          <button onclick="scrambleCube()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-sky-500/20 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+            <span>🎲</span>
+            <span>ערבב קובייה (20 מהלכים)</span>
+          </button>
+        </div>
+
+        <!-- Color Legend & Orientation Guide -->
+        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5">
+          <h3 class="text-xs font-bold text-slate-300 mb-2.5">מפת צבעים תקנית (Standard Western):</h3>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800">
+              <span class="w-4 h-4 rounded bg-white border border-slate-400 shrink-0"></span>
+              <span><b>U</b> - לבן (עליון)</span>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800">
+              <span class="w-4 h-4 rounded bg-yellow-400 shrink-0"></span>
+              <span><b>D</b> - צהוב (תחתון)</span>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800">
+              <span class="w-4 h-4 rounded bg-emerald-500 shrink-0"></span>
+              <span><b>F</b> - ירוק (חזית)</span>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800">
+              <span class="w-4 h-4 rounded bg-blue-500 shrink-0"></span>
+              <span><b>B</b> - כחול (אחור)</span>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800">
+              <span class="w-4 h-4 rounded bg-red-500 shrink-0"></span>
+              <span><b>R</b> - אדום (ימין)</span>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800">
+              <span class="w-4 h-4 rounded bg-orange-500 shrink-0"></span>
+              <span><b>L</b> - כתום (שמאל)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Keyboard Shortcuts & Reset Records -->
+        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5 text-xs text-slate-400 flex flex-col gap-2">
+          <div class="font-bold text-slate-300">קיצורי מקלדת מהירים (אנגלית ועברית):</div>
+          <p class="leading-relaxed">
+            השתמש במקשים <span class="mono-ltr text-slate-200 bg-slate-800 px-1.5 py-0.5 rounded">U D R L F B</span> לסיבוב עם כיוון השעון, והחזק <span class="mono-ltr text-slate-200 bg-slate-800 px-1.5 py-0.5 rounded">Shift</span> לסיבוב נגד כיוון השעון (<span class="mono-ltr">'</span>). תומך גם במקלדת עברית!
+          </p>
+          <div class="pt-1 flex justify-end">
+            <button onclick="clearRecords()" class="text-[11px] text-rose-400 hover:text-rose-300 underline">
+              איפוס שיאים אישיים
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODE B: INTERACTIVE STEP-BY-STEP LESSONS PANEL -->
+      <div id="panel-learn" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">מדריך אינטראקטיבי • שיטת השכבות</span>
+            <h2 class="text-lg font-extrabold text-white">לימוד פתירת קובייה הונגרית</h2>
+          </div>
+          <span id="lesson-progress-badge" class="text-xs font-bold bg-slate-800 text-sky-400 px-2.5 py-1 rounded-lg border border-slate-700">
+            שיעור 1 מתוך 6
+          </span>
+        </div>
+
+        <!-- Lesson Selector Pills -->
+        <div id="lesson-pills" class="grid grid-cols-6 gap-1.5">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <!-- Active Lesson Content Card -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 sm:p-4 flex flex-col gap-3">
+          <div>
+            <h3 id="lesson-title" class="text-base sm:text-lg font-extrabold text-sky-400"></h3>
+            <p id="lesson-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed mt-1"></p>
+          </div>
+
+          <!-- Tip Box -->
+          <div id="lesson-tip" class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 text-xs text-amber-200 leading-relaxed">
+          </div>
+
+          <!-- Interactive Algorithm Trainer -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-300">אלגוריתם לתרגול (בצע לפי הסדר):</span>
+              <span id="algo-step-counter" class="text-xs font-bold text-emerald-400">שלב 1/4</span>
+            </div>
+
+            <!-- Algorithm Step Badges -->
+            <div id="algo-badges-container" class="flex flex-wrap items-center justify-center gap-2 py-1" dir="ltr">
+              <!-- Populated dynamically -->
+            </div>
+
+            <!-- Interactive Feedback Message -->
+            <div id="lesson-feedback" class="text-center text-xs font-bold min-h-[20px] text-slate-400">
+              לחץ על הכפתור המודגש בצהוב או לחץ על "הדגם מהלך הבא"
+            </div>
+
+            <!-- Practice Action Buttons -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="loadLessonPracticeState()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 transition flex items-center justify-center gap-1.5">
+                <span>🎯</span>
+                <span>טען מצב תרגול</span>
+              </button>
+              <button onclick="demoNextLessonMove()" class="py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition flex items-center justify-center gap-1.5 shadow-md">
+                <span>▶️</span>
+                <span>הדגם מהלך הבא</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prev / Next Lesson Navigation -->
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="prev-lesson-btn" onclick="changeLesson(-1)" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-xs sm:text-sm font-bold text-slate-200 transition">
+            → שיעור קודם
+          </button>
+          <button id="next-lesson-btn" onclick="changeLesson(1)" class="flex-1 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 disabled:pointer-events-none text-xs sm:text-sm font-extrabold text-slate-950 transition">
+            שיעור הבא ←
+          </button>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Footer -->
+  <footer class="w-full border-t border-slate-900 py-3 px-4 text-center text-xs text-slate-500">
+    פותח במיוחד עבור <span class="text-slate-300 font-bold">אן משחקים</span> • סימולטור קובייה הונגרית תלת-ממדי אינטראקטיבי
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * 3D RUBIK'S CUBE ENGINE & INTERACTIVE SOLVING TUTOR (PURE HTML5 CANVAS + JS)
+     * ============================================================================
+     */
+
+    // Standard Western Color Scheme
+    const FACE_COLORS = {
+      U: '#ffffff', // Up: White
+      D: '#facc15', // Down: Yellow
+      R: '#ef4444', // Right: Red
+      L: '#f97316', // Left: Orange
+      F: '#22c55e', // Front: Green
+      B: '#3b82f6', // Back: Blue
+      CORE: '#0f172a' // Internal plastic body
+    };
+
+    // Hebrew Keyboard Mapping -> Standard Cube Notation
+    const HEBREW_KEY_MAP = {
+      'ו': 'U',
+      'ג': 'D',
+      'ר': 'R',
+      'ך': 'L',
+      'כ': 'F',
+      'נ': 'B'
+    };
+
+    // Move Definitions: Axis ('x', 'y', 'z'), Layer coordinate (-1, 0, 1), Angle in radians
+    // Right-hand rule around +X (Right), +Y (Up), +Z (Front)
+    const MOVE_DEFS = {
+      "R":  { axis: 'x', layer:  1, angle: -Math.PI / 2 },
+      "R'": { axis: 'x', layer:  1, angle:  Math.PI / 2 },
+      "L":  { axis: 'x', layer: -1, angle:  Math.PI / 2 },
+      "L'": { axis: 'x', layer: -1, angle: -Math.PI / 2 },
+      "U":  { axis: 'y', layer:  1, angle: -Math.PI / 2 },
+      "U'": { axis: 'y', layer:  1, angle:  Math.PI / 2 },
+      "D":  { axis: 'y', layer: -1, angle:  Math.PI / 2 },
+      "D'": { axis: 'y', layer: -1, angle: -Math.PI / 2 },
+      "F":  { axis: 'z', layer:  1, angle: -Math.PI / 2 },
+      "F'": { axis: 'z', layer:  1, angle:  Math.PI / 2 },
+      "B":  { axis: 'z', layer: -1, angle:  Math.PI / 2 },
+      "B'": { axis: 'z', layer: -1, angle: -Math.PI / 2 }
+    };
+
+    // Structured 6-Step Hebrew Layer-by-Layer Curriculum
+    const LESSONS = [
+      {
+        id: 1,
+        title: "שיעור 1: היכרות עם הקובייה וסימוני המהלכים",
+        desc: "כל אות מייצגת פאה בקובייה: R (ימין), L (שמאל), U (למעלה), D (למטה), F (חזית), B (אחור). אות רגילה פירושה סיבוב 90° עם כיוון השעון, ואות עם תג (') פירושה סיבוב נגד כיוון השעון.",
+        tip: "💡 טיפ: החזק את הקובייה כך שהמרכז הלבן למעלה והירוק מולך. מרכזי הקובייה לעולם לא זזים!",
+        setupMoves: [],
+        algorithm: ["R", "U", "R'", "U'"],
+        algoExplanation: "תרגול בסיסי של ארבעת המהלכים הנפוצים ביותר (נקרא 'Sexy Move')."
+      },
+      {
+        id: 2,
+        title: "שיעור 2: בניית הצלב הלבן (White Cross)",
+        desc: "המטרה הראשונה היא ליצור צלב לבן בפאה העליונה (U), כך שצבעי הצד של 4 אבני הקצה הלבנות יתאימו לצבעי המרכזים של הפאות הצדדיות (ירוק, אדום, כחול, כתום).",
+        tip: "💡 טיפ: אם אבן קצה לבנה נמצאת הפוכה במקומה, בצע את הרצף הבא כדי להפוך אותה למקום הנכון.",
+        setupMoves: ["F", "U'", "R", "U"],
+        algorithm: ["F", "U'", "R", "U"],
+        algoExplanation: "היפוך והכנסה של אבן קצה לבנה אל הצלב העליון."
+      },
+      {
+        id: 3,
+        title: "שיעור 3: פינות השכבה הראשונה (אלגוריתם ה-Sexy Move)",
+        desc: "כעת נשלים את כל הפאה הלבנה! נמקם פינה לבנה מתחת למקום המיועד לה (בפינה הימנית-קדמית-תחתונה) ונחזור על האלגוריתם R U R' U' עד שהיא נכנסת למקומה.",
+        tip: "💡 טיפ: הרצף R U R' U' מחליף בין הפינה הימנית העליונה לפינה הימנית התחתונה. חזור עליו 1, 3 או 5 פעמים עד שהלבן פונה למעלה!",
+        setupMoves: ["R", "U", "R'", "U'"],
+        algorithm: ["R", "U", "R'", "U'"],
+        algoExplanation: "הכנסת הפינה הימנית התחתונה אל השכבה העליונה."
+      },
+      {
+        id: 4,
+        title: "שיעור 4: השלמת השכבה השנייה (אבני קצה)",
+        desc: "נהפוך את הקובייה כך שהצהוב יהיה למעלה. נחפש אבן קצה בשכבה העליונה שאין בה צהוב, נתאים אותה למרכז שלה, ונשתמש באלגוריתם להכנסתה ימינה.",
+        tip: "💡 טיפ: הרחק את האבן מהיעד (U), העלה את צד ימין (R), החזר (U'), הורד (R') ואז הכנס את הפינה מקדימה!",
+        setupMoves: ["F'", "U'", "F", "U", "R", "U", "R'", "U'"],
+        algorithm: ["U", "R", "U'", "R'", "U'", "F'", "U", "F"],
+        algoExplanation: "הכנסת אבן קצה מהשכבה העליונה אל המקום הימני בשכבה האמצעית."
+      },
+      {
+        id: 5,
+        title: "שיעור 5: יצירת הצלב הצהוב למעלה",
+        desc: "כעת נבנה צלב צהוב בפאה העליונה. בהתאם לצורה שמופיעה למעלה (נקודה, ר' הפוכה בשעה 9:00, או קו אופקי), נבצע את האלגוריתם הבא עד לקבלת צלב צהוב.",
+        tip: "💡 טיפ: אם יש לך קו אופקי צהוב, החזק אותו לרוחב (שמאל-ימין) ובצע את האלגוריתם פעם אחת!",
+        setupMoves: ["F", "U", "R", "U'", "R'", "F'"],
+        algorithm: ["F", "R", "U", "R'", "U'", "F'"],
+        algoExplanation: "הפיכת קו צהוב אופקי לצלב צהוב שלם."
+      },
+      {
+        id: 6,
+        title: "שיעור 6: סידור הפינות והשלמת הקובייה!",
+        desc: "בשלב הסופי נסובב את הפינות הצהובות למקומן הסופי. שים לב: בזמן ביצוע האלגוריתם ייראה כאילו הקובייה מתבלגנת למטה – אל תיבהל! המשך ברצף המדויק והיא תסתדר.",
+        tip: "💡 טיפ: החזק פינה לא פתורה בפינה הימנית-קדמית ובצע R' D' R D פעמיים או ארבע פעמים עד שהצהוב למעלה!",
+        setupMoves: ["D'", "R'", "D", "R", "D'", "R'", "D", "R"],
+        algorithm: ["R'", "D'", "R", "D", "R'", "D'", "R", "D"],
+        algoExplanation: "סיבוב פינה צהובה למקומה והשלמת פתרון הקובייה!"
+      }
+    ];
+
+    // ============================================================================
+    // APPLICATION STATE
+    // ============================================================================
+    const canvas = document.getElementById('cube-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let cubies = []; // 27 cubies, each with position {x,y,z} in {-1,0,1} and stickers array
+    let moveQueue = []; // Queue of animations { axis, layer, targetAngle, currentAngle, speed, onComplete, moveName }
+    let currentAnim = null;
+    let moveHistory = [];
+
+    // Camera Euler Angles (Pitch & Yaw)
+    let camYaw = -0.62;
+    let camPitch = 0.48;
+
+    // Game & Timer State
+    let currentMode = 'play'; // 'play' or 'learn'
+    let isScrambled = false;
+    let timerRunning = false;
+    let timerStartTime = 0;
+    let elapsedTimeMs = 0;
+    let moveCount = 0;
+
+    // LocalStorage Records
+    let bestTimeMs = null;
+    let bestMovesCount = null;
+
+    // Lesson Trainer State
+    let activeLessonIndex = 0;
+    let algoStepIndex = 0;
+
+    // Pointer / Gesture Tracking
+    let pointerState = {
+      isDown: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      hitFace: null // If user clicked on a sticker: { cubie, normal, screenNormalX, screenNormalY }
+    };
+
+    // ============================================================================
+    // 3D MATH HELPERS
+    // ============================================================================
+    function rotatePoint3D(p, axis, angle) {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      let { x, y, z } = p;
+      if (axis === 'x') {
+        return { x, y: y * c - z * s, z: y * s + z * c };
+      } else if (axis === 'y') {
+        return { x: x * c + z * s, y, z: -x * s + z * c };
+      } else {
+        return { x: x * c - y * s, y: x * s + y * c, z };
+      }
+    }
+
+    function applyCameraTransform(p) {
+      // Rotate around Y (Yaw) then X (Pitch)
+      let p1 = rotatePoint3D(p, 'y', camYaw);
+      let p2 = rotatePoint3D(p1, 'x', camPitch);
+      return p2;
+    }
+
+    function project3DTo2D(p, width, height) {
+      const fov = Math.min(width, height) * 1.15;
+      const viewerDist = 6.2;
+      const scale = fov / (viewerDist - p.z);
+      return {
+        x: width / 2 + p.x * scale,
+        y: height / 2 - p.y * scale,
+        z: p.z,
+        scale
+      };
+    }
+
+    // ============================================================================
+    // CUBE INITIALIZATION & GEOMETRY
+    // ============================================================================
+    function initCube() {
+      cubies = [];
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          for (let z = -1; z <= 1; z++) {
+            const faces = [
+              { dir: { x: 0, y: 1, z: 0 }, color: y === 1 ? FACE_COLORS.U : FACE_COLORS.CORE, isSticker: y === 1 },
+              { dir: { x: 0, y: -1, z: 0 }, color: y === -1 ? FACE_COLORS.D : FACE_COLORS.CORE, isSticker: y === -1 },
+              { dir: { x: 1, y: 0, z: 0 }, color: x === 1 ? FACE_COLORS.R : FACE_COLORS.CORE, isSticker: x === 1 },
+              { dir: { x: -1, y: 0, z: 0 }, color: x === -1 ? FACE_COLORS.L : FACE_COLORS.CORE, isSticker: x === -1 },
+              { dir: { x: 0, y: 0, z: 1 }, color: z === 1 ? FACE_COLORS.F : FACE_COLORS.CORE, isSticker: z === 1 },
+              { dir: { x: 0, y: 0, z: -1 }, color: z === -1 ? FACE_COLORS.B : FACE_COLORS.CORE, isSticker: z === -1 }
+            ];
+            cubies.push({
+              pos: { x, y, z },
+              faces
+            });
+          }
+        }
+      }
+    }
+
+    function getFaceQuadVertices(cubiePos, normal, size = 0.48, inset = 0.42) {
+      // Build 4 corners of a cubie face in local 3D space
+      const n = normal;
+      let u, v;
+      if (Math.abs(n.y) > 0.5) {
+        u = { x: 1, y: 0, z: 0 };
+        v = { x: 0, y: 0, z: n.y > 0 ? 1 : -1 };
+      } else if (Math.abs(n.x) > 0.5) {
+        u = { x: 0, y: 0, z: n.x > 0 ? -1 : 1 };
+        v = { x: 0, y: 1, z: 0 };
+      } else {
+        u = { x: n.z > 0 ? 1 : -1, y: 0, z: 0 };
+        v = { x: 0, y: 1, z: 0 };
+      }
+
+      const center = {
+        x: cubiePos.x + n.x * size,
+        y: cubiePos.y + n.y * size,
+        z: cubiePos.z + n.z * size
+      };
+
+      const corners = [
+        { x: center.x - u.x * inset - v.x * inset, y: center.y - u.y * inset - v.y * inset, z: center.z - u.z * inset - v.z * inset },
+        { x: center.x + u.x * inset - v.x * inset, y: center.y + u.y * inset - v.y * inset, z: center.z + u.z * inset - v.z * inset },
+        { x: center.x + u.x * inset + v.x * inset, y: center.y + u.y * inset + v.y * inset, z: center.z + u.z * inset + v.z * inset },
+        { x: center.x - u.x * inset + v.x * inset, y: center.y - u.y * inset + v.y * inset, z: center.z - u.z * inset + v.z * inset }
+      ];
+      return corners;
+    }
+
+    // ============================================================================
+    // MOVE EXECUTION & ANIMATION QUEUE
+    // ============================================================================
+    function enqueueMove(moveName, options = {}) {
+      const def = MOVE_DEFS[moveName];
+      if (!def) return;
+      moveQueue.push({
+        moveName,
+        axis: def.axis,
+        layer: def.layer,
+        targetAngle: def.angle,
+        currentAngle: 0,
+        speed: options.speed || 0.24,
+        recordHistory: options.recordHistory !== false,
+        isUserMove: options.isUserMove || false,
+        onComplete: options.onComplete || null
+      });
+    }
+
+    function commitRotationToState(axis, layer, angle) {
+      cubies.forEach(cubie => {
+        if (Math.round(cubie.pos[axis]) === layer) {
+          const rotatedPos = rotatePoint3D(cubie.pos, axis, angle);
+          cubie.pos = {
+            x: Math.round(rotatedPos.x),
+            y: Math.round(rotatedPos.y),
+            z: Math.round(rotatedPos.z)
+          };
+          cubie.faces.forEach(face => {
+            const rotatedDir = rotatePoint3D(face.dir, axis, angle);
+            face.dir = {
+              x: Math.round(rotatedDir.x),
+              y: Math.round(rotatedDir.y),
+              z: Math.round(rotatedDir.z)
+            };
+          });
+        }
+      });
+    }
+
+    function checkIfSolved() {
+      // Group visible stickers by their current normal vector; all 9 on each face must match color
+      const faceGroups = {};
+      for (const cubie of cubies) {
+        for (const face of cubie.faces) {
+          if (!face.isSticker) continue;
+          const key = `${face.dir.x},${face.dir.y},${face.dir.z}`;
+          if (!faceGroups[key]) {
+            faceGroups[key] = face.color;
+          } else if (faceGroups[key] !== face.color) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function getInverseMove(move) {
+      return move.endsWith("'") ? move.slice(0, -1) : move + "'";
+    }
+
+    // ============================================================================
+    // RENDERING LOOP (PAINTER'S ALGORITHM + BEVELED STICKERS)
+    // ============================================================================
+    let renderedQuadsCache = []; // Used for hit-testing stickers on click/touch
+
+    function render() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const width = rect.width;
+      const height = rect.height;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Update active animation
+      if (!currentAnim && moveQueue.length > 0) {
+        currentAnim = moveQueue.shift();
+      }
+
+      if (currentAnim) {
+        const remaining = currentAnim.targetAngle - currentAnim.currentAngle;
+        const step = Math.sign(remaining) * Math.min(Math.abs(remaining), currentAnim.speed);
+        currentAnim.currentAngle += step;
+
+        if (Math.abs(currentAnim.targetAngle - currentAnim.currentAngle) < 0.001) {
+          commitRotationToState(currentAnim.axis, currentAnim.layer, currentAnim.targetAngle);
+          const finished = currentAnim;
+          currentAnim = null;
+          onMoveAnimationFinished(finished);
+        }
+      }
+
+      // Collect all polygons (base plastic cubie faces + colored stickers)
+      const polygons = [];
+
+      for (const cubie of cubies) {
+        const isAnimatingCubie = currentAnim && Math.round(cubie.pos[currentAnim.axis]) === currentAnim.layer;
+
+        for (const face of cubie.faces) {
+          // 1. Base black plastic face
+          let baseCorners = getFaceQuadVertices(cubie.pos, face.dir, 0.485, 0.485);
+          let normalVec = { ...face.dir };
+
+          if (isAnimatingCubie) {
+            baseCorners = baseCorners.map(pt => rotatePoint3D(pt, currentAnim.axis, currentAnim.currentAngle));
+            normalVec = rotatePoint3D(normalVec, currentAnim.axis, currentAnim.currentAngle);
+          }
+
+          const camNormal = applyCameraTransform(normalVec);
+          const camBaseCorners = baseCorners.map(applyCameraTransform);
+
+          // Backface culling (only render faces pointing roughly toward camera)
+          // Vector from face center to camera (0, 0, +6.2)
+          const center3D = camBaseCorners.reduce((acc, p) => ({ x: acc.x + p.x / 4, y: acc.y + p.y / 4, z: acc.z + p.z / 4 }), { x: 0, y: 0, z: 0 });
+          const toCam = { x: -center3D.x, y: -center3D.y, z: 6.2 - center3D.z };
+          const dot = camNormal.x * toCam.x + camNormal.y * toCam.y + camNormal.z * toCam.z;
+
+          if (dot <= 0) continue;
+
+          const projectedBase = camBaseCorners.map(p => project3DTo2D(p, width, height));
+          const avgZ = camBaseCorners.reduce((s, p) => s + p.z, 0) / 4;
+
+          polygons.push({
+            pts: projectedBase,
+            z: avgZ,
+            color: FACE_COLORS.CORE,
+            stroke: '#020617',
+            isSticker: false
+          });
+
+          // 2. Colored Sticker on top of exterior faces
+          if (face.isSticker) {
+            let stickerCorners = getFaceQuadVertices(cubie.pos, face.dir, 0.492, 0.415);
+            if (isAnimatingCubie) {
+              stickerCorners = stickerCorners.map(pt => rotatePoint3D(pt, currentAnim.axis, currentAnim.currentAngle));
+            }
+            const camStickerCorners = stickerCorners.map(applyCameraTransform);
+            const projectedSticker = camStickerCorners.map(p => project3DTo2D(p, width, height));
+
+            // Subtle directional lighting based on camera normal
+            const lightFactor = 0.86 + 0.14 * Math.max(0, camNormal.y * 0.6 + camNormal.z * 0.8);
+
+            polygons.push({
+              pts: projectedSticker,
+              z: avgZ + 0.015,
+              color: shadeHexColor(face.color, lightFactor),
+              stroke: 'rgba(0,0,0,0.35)',
+              isSticker: true,
+              cubie,
+              worldNormal: face.dir
+            });
+          }
+        }
+      }
+
+      // Painter's Algorithm: sort back-to-front by average Z
+      polygons.sort((a, b) => a.z - b.z);
+
+      renderedQuadsCache = [];
+
+      for (const poly of polygons) {
+        drawRoundedQuad(ctx, poly.pts, poly.isSticker ? 6 : 2, poly.color, poly.stroke);
+        if (poly.isSticker) {
+          renderedQuadsCache.push(poly);
+        }
+      }
+
+      ctx.restore();
+
+      // Update live timer if running
+      if (timerRunning) {
+        elapsedTimeMs = performance.now() - timerStartTime;
+        updateTimerUI();
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    function drawRoundedQuad(ctx, pts, radius, fillStyle, strokeStyle) {
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const curr = pts[i];
+        const prev = pts[(i + 3) % 4];
+        const next = pts[(i + 1) % 4];
+
+        const v1 = { x: prev.x - curr.x, y: prev.y - curr.y };
+        const v2 = { x: next.x - curr.x, y: next.y - curr.y };
+        const len1 = Math.hypot(v1.x, v1.y);
+        const len2 = Math.hypot(v2.x, v2.y);
+        const r = Math.min(radius, len1 * 0.25, len2 * 0.25);
+
+        const p1 = { x: curr.x + (v1.x / len1) * r, y: curr.y + (v1.y / len1) * r };
+        const p2 = { x: curr.x + (v2.x / len2) * r, y: curr.y + (v2.y / len2) * r };
+
+        if (i === 0) ctx.moveTo(p1.x, p1.y);
+        else ctx.lineTo(p1.x, p1.y);
+
+        ctx.quadraticCurveTo(curr.x, curr.y, p2.x, p2.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+      if (strokeStyle) {
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = strokeStyle;
+        ctx.stroke();
+      }
+    }
+
+    function shadeHexColor(hex, factor) {
+      const num = parseInt(hex.slice(1), 16);
+      const r = Math.min(255, Math.round(((num >> 16) & 255) * factor));
+      const g = Math.min(255, Math.round(((num >> 8) & 255) * factor));
+      const b = Math.min(255, Math.round((num & 255) * factor));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    // ============================================================================
+    // INTERACTIVE CONTROLS (TOUCH / MOUSE DRAG ON STICKERS + CAMERA ORBIT)
+    // ============================================================================
+    function pointInPolygon(x, y, pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i].x, yi = pts[i].y;
+        const xj = pts[j].x, yj = pts[j].y;
+        const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function onPointerDown(e) {
+      if (e.target !== canvas) return;
+      const { x, y } = getCanvasCoords(e);
+      pointerState.isDown = true;
+      pointerState.startX = x;
+      pointerState.startY = y;
+      pointerState.lastX = x;
+      pointerState.lastY = y;
+      pointerState.hitFace = null;
+
+      // Check front-to-back in renderedQuadsCache if user clicked a sticker
+      if (!currentAnim && moveQueue.length === 0) {
+        for (let i = renderedQuadsCache.length - 1; i >= 0; i--) {
+          const quad = renderedQuadsCache[i];
+          if (pointInPolygon(x, y, quad.pts)) {
+            pointerState.hitFace = quad;
+            break;
+          }
+        }
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!pointerState.isDown) return;
+      if (e.cancelable) e.preventDefault();
+      const { x, y } = getCanvasCoords(e);
+      const dx = x - pointerState.lastX;
+      const dy = y - pointerState.lastY;
+      const totalDx = x - pointerState.startX;
+      const totalDy = y - pointerState.startY;
+
+      if (pointerState.hitFace) {
+        // User is dragging directly on a sticker -> determine which layer twist was intended
+        if (Math.hypot(totalDx, totalDy) > 22) {
+          const swipeMove = resolveStickerSwipeMove(pointerState.hitFace, totalDx, totalDy);
+          if (swipeMove) {
+            handleUserMove(swipeMove);
+          }
+          pointerState.isDown = false;
+          pointerState.hitFace = null;
+        }
+      } else {
+        // Orbit camera freely around the cube
+        camYaw += dx * 0.011;
+        camPitch += dy * 0.011;
+        camPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, camPitch));
+      }
+
+      pointerState.lastX = x;
+      pointerState.lastY = y;
+    }
+
+    function onPointerUp() {
+      pointerState.isDown = false;
+      pointerState.hitFace = null;
+    }
+
+    function resolveStickerSwipeMove(hitQuad, dx, dy) {
+      // Project the two tangent directions of the clicked face onto 2D screen space
+      const n = hitQuad.worldNormal;
+      const pos = hitQuad.cubie.pos;
+      const rect = canvas.getBoundingClientRect();
+
+      // Candidate tangent axes perpendicular to face normal
+      const axes = ['x', 'y', 'z'].filter(ax => Math.abs(n[ax]) < 0.5);
+      let bestMove = null;
+      let bestAlignment = 0.45; // minimum cosine similarity threshold
+
+      const swipeLen = Math.hypot(dx, dy);
+      const swipeDir = { x: dx / swipeLen, y: dy / swipeLen };
+
+      // Test all 12 standard moves to see which one moves this sticker along the user's swipe vector
+      for (const [moveName, def] of Object.entries(MOVE_DEFS)) {
+        if (Math.round(pos[def.axis]) !== def.layer) continue;
+        // Skip face self-rotations if the clicked sticker's normal IS the rotation axis
+        if (Math.abs(n[def.axis]) > 0.5) continue;
+
+        const p0 = applyCameraTransform(pos);
+        const p1 = applyCameraTransform(rotatePoint3D(pos, def.axis, def.angle * 0.25));
+        const s0 = project3DTo2D(p0, rect.width, rect.height);
+        const s1 = project3DTo2D(p1, rect.width, rect.height);
+
+        const moveVec = { x: s1.x - s0.x, y: s1.y - s0.y };
+        const mLen = Math.hypot(moveVec.x, moveVec.y);
+        if (mLen < 1e-4) continue;
+
+        const align = (moveVec.x / mLen) * swipeDir.x + (moveVec.y / mLen) * swipeDir.y;
+        if (align > bestAlignment) {
+          bestAlignment = align;
+          bestMove = moveName;
+        }
+      }
+      return bestMove;
+    }
+
+    // Bind Pointer & Touch Events
+    canvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    // Keyboard Support (English + Hebrew Layout)
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const rawKey = e.key;
+      const upperKey = rawKey.toUpperCase();
+      let baseMove = null;
+
+      if (['U', 'D', 'R', 'L', 'F', 'B'].includes(upperKey)) {
+        baseMove = upperKey;
+      } else if (HEBREW_KEY_MAP[rawKey]) {
+        baseMove = HEBREW_KEY_MAP[rawKey];
+      }
+
+      if (baseMove) {
+        e.preventDefault();
+        const fullMove = e.shiftKey ? baseMove + "'" : baseMove;
+        handleUserMove(fullMove);
+      } else if (e.code === 'Space' && currentMode === 'play') {
+        e.preventDefault();
+        scrambleCube();
+      }
+    });
+
+    // ============================================================================
+    // GAMEPLAY & LESSON LOGIC
+    // ============================================================================
+    function handleUserMove(moveName) {
+      if (moveQueue.length > 4) return; // Prevent excessive button spam queue
+
+      // Start Speedcube Timer on first user move after scramble
+      if (currentMode === 'play' && isScrambled && !timerRunning) {
+        timerRunning = true;
+        timerStartTime = performance.now();
+        document.getElementById('timer-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+      }
+
+      enqueueMove(moveName, {
+        speed: 0.26,
+        recordHistory: true,
+        isUserMove: true
+      });
+    }
+
+    function onMoveAnimationFinished(finishedAnim) {
+      if (finishedAnim.recordHistory) {
+        moveHistory.push(finishedAnim.moveName);
+        moveCount++;
+        document.getElementById('moves-display').textContent = moveCount;
+      }
+
+      const solved = checkIfSolved();
+      updateCubeStatusBadge(solved);
+
+      // Handle Lesson Interactive Validation
+      if (currentMode === 'learn' && finishedAnim.isUserMove) {
+        validateLessonStep(finishedAnim.moveName);
+      }
+
+      // Handle Speedcube Victory
+      if (currentMode === 'play' && isScrambled && solved && finishedAnim.isUserMove) {
+        handleCubeSolvedVictory();
+      }
+    }
+
+    function scrambleCube() {
+      closeVictory();
+      moveQueue = [];
+      currentAnim = null;
+      resetTimerAndCounters();
+
+      const faces = ['U', 'D', 'R', 'L', 'F', 'B'];
+      const modifiers = ['', "'"];
+      const sequence = [];
+      let lastFace = '';
+
+      for (let i = 0; i < 20; i++) {
+        let f;
+        do {
+          f = faces[Math.floor(Math.random() * faces.length)];
+        } while (f === lastFace);
+        lastFace = f;
+        const mod = modifiers[Math.floor(Math.random() * modifiers.length)];
+        sequence.push(f + mod);
+      }
+
+      document.getElementById('scramble-sequence-box').textContent = sequence.join('  ');
+
+      sequence.forEach((mv, idx) => {
+        enqueueMove(mv, {
+          speed: 0.55, // Fast scramble animation
+          recordHistory: false,
+          isUserMove: false,
+          onComplete: idx === sequence.length - 1 ? () => {
+            isScrambled = true;
+            showToast('הקובייה מעורבבת! בצע מהלך להתחלת המדידה ⏱️', 'info');
+          } : null
+        });
+      });
+
+      // Trigger toast once scramble finishes
+      setTimeout(() => {
+        isScrambled = true;
+        updateCubeStatusBadge(false);
+        showToast('הקובייה מעורבבת! בצע מהלך ראשון להפעלת הטיימר ⏱️', 'info');
+      }, 650);
+    }
+
+    function undoLastMove() {
+      if (currentAnim || moveQueue.length > 0 || moveHistory.length === 0) return;
+      const last = moveHistory.pop();
+      const inv = getInverseMove(last);
+      moveCount = Math.max(0, moveCount - 1);
+      document.getElementById('moves-display').textContent = moveCount;
+      enqueueMove(inv, { speed: 0.28, recordHistory: false, isUserMove: false });
+    }
+
+    function resetCubeSolved() {
+      moveQueue = [];
+      currentAnim = null;
+      initCube();
+      resetTimerAndCounters();
+      isScrambled = false;
+      updateCubeStatusBadge(true);
+      document.getElementById('scramble-sequence-box').textContent = 'הקובייה אופסה למצב פתור ✨';
+    }
+
+    function resetCamera() {
+      camYaw = -0.62;
+      camPitch = 0.48;
+    }
+
+    function resetTimerAndCounters() {
+      timerRunning = false;
+      elapsedTimeMs = 0;
+      moveCount = 0;
+      moveHistory = [];
+      document.getElementById('moves-display').textContent = '0';
+      document.getElementById('timer-dot').className = 'w-2 h-2 rounded-full bg-slate-500';
+      updateTimerUI();
+    }
+
+    function updateTimerUI() {
+      document.getElementById('timer-display').textContent = formatTime(elapsedTimeMs);
+    }
+
+    function formatTime(ms) {
+      const totalSeconds = ms / 1000;
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = Math.floor(totalSeconds % 60);
+      const hundredths = Math.floor((ms % 1000) / 10);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
+    }
+
+    function updateCubeStatusBadge(solved) {
+      const pill = document.getElementById('cube-status-pill');
+      if (solved) {
+        pill.className = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-lg font-bold';
+        pill.textContent = 'מצב: פתורה ✓';
+      } else {
+        pill.className = 'bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-lg font-bold';
+        pill.textContent = 'מצב: בתהליך פתירה';
+      }
+    }
+
+    // ============================================================================
+    // VICTORY & LOCALSTORAGE RECORDS
+    // ============================================================================
+    function loadRecords() {
+      try {
+        const savedTime = localStorage.getItem('an_games_rubiks_best_time');
+        const savedMoves = localStorage.getItem('an_games_rubiks_best_moves');
+        if (savedTime) bestTimeMs = parseFloat(savedTime);
+        if (savedMoves) bestMovesCount = parseInt(savedMoves, 10);
+      } catch (e) {
+        console.warn('LocalStorage unavailable:', e);
+      }
+      renderRecordsUI();
+    }
+
+    function renderRecordsUI() {
+      document.getElementById('best-time-display').textContent = bestTimeMs ? formatTime(bestTimeMs) : '--:--.--';
+      document.getElementById('best-moves-display').textContent = bestMovesCount ? `${bestMovesCount}` : '--';
+    }
+
+    function handleCubeSolvedVictory() {
+      timerRunning = false;
+      isScrambled = false;
+      document.getElementById('timer-dot').className = 'w-2 h-2 rounded-full bg-amber-400';
+
+      let recordNotes = [];
+      if (!bestTimeMs || elapsedTimeMs < bestTimeMs) {
+        bestTimeMs = elapsedTimeMs;
+        try { localStorage.setItem('an_games_rubiks_best_time', bestTimeMs.toString()); } catch (e) {}
+        recordNotes.push('שיא זמן חדש!');
+      }
+      if (!bestMovesCount || moveCount < bestMovesCount) {
+        bestMovesCount = moveCount;
+        try { localStorage.setItem('an_games_rubiks_best_moves', bestMovesCount.toString()); } catch (e) {}
+        recordNotes.push('שיא מהלכים חדש!');
+      }
+
+      renderRecordsUI();
+
+      document.getElementById('victory-time').textContent = formatTime(elapsedTimeMs);
+      document.getElementById('victory-moves').textContent = moveCount;
+      document.getElementById('victory-record-msg').textContent = recordNotes.length > 0
+        ? '🔥 ' + recordNotes.join(' + ')
+        : 'תוצאה מעולה! נסה לשפר את השיא בסיבוב הבא.';
+
+      document.getElementById('victory-overlay').classList.remove('hidden');
+    }
+
+    function closeVictory() {
+      document.getElementById('victory-overlay').classList.add('hidden');
+    }
+
+    function closeVictoryAndScramble() {
+      closeVictory();
+      scrambleCube();
+    }
+
+    function clearRecords() {
+      bestTimeMs = null;
+      bestMovesCount = null;
+      try {
+        localStorage.removeItem('an_games_rubiks_best_time');
+        localStorage.removeItem('an_games_rubiks_best_moves');
+      } catch (e) {}
+      renderRecordsUI();
+      showToast('השיאים האישיים אופסו', 'info');
+    }
+
+    // ============================================================================
+    // MODE SWITCHING & INTERACTIVE LESSONS CURRICULUM
+    // ============================================================================
+    function switchMode(mode) {
+      currentMode = mode;
+      const tabPlay = document.getElementById('tab-play');
+      const tabLearn = document.getElementById('tab-learn');
+      const panelPlay = document.getElementById('panel-play');
+      const panelLearn = document.getElementById('panel-learn');
+
+      clearHighlightedMoveButtons();
+
+      if (mode === 'play') {
+        tabPlay.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-sky-500 text-slate-950 shadow-md';
+        tabLearn.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white';
+        panelPlay.classList.remove('hidden');
+        panelLearn.classList.add('hidden');
+        panelLearn.classList.remove('flex');
+      } else {
+        tabLearn.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-amber-400 text-slate-950 shadow-md';
+        tabPlay.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white';
+        panelPlay.classList.add('hidden');
+        panelLearn.classList.remove('hidden');
+        panelLearn.classList.add('flex');
+        timerRunning = false;
+        isScrambled = false;
+        renderLessonUI();
+      }
+    }
+
+    function renderLessonUI() {
+      const lesson = LESSONS[activeLessonIndex];
+      document.getElementById('lesson-progress-badge').textContent = `שיעור ${lesson.id} מתוך ${LESSONS.length}`;
+      document.getElementById('lesson-title').textContent = lesson.title;
+      document.getElementById('lesson-desc').textContent = lesson.desc;
+      document.getElementById('lesson-tip').textContent = lesson.tip;
+
+      // Render 6 Lesson Selector Pills
+      const pillsContainer = document.getElementById('lesson-pills');
+      pillsContainer.innerHTML = '';
+      LESSONS.forEach((l, idx) => {
+        const btn = document.createElement('button');
+        btn.textContent = `${l.id}`;
+        btn.className = idx === activeLessonIndex
+          ? 'py-1.5 rounded-lg font-extrabold text-xs bg-amber-400 text-slate-950 shadow'
+          : 'py-1.5 rounded-lg font-bold text-xs bg-slate-800 text-slate-300 hover:bg-slate-700';
+        btn.onclick = () => {
+          activeLessonIndex = idx;
+          algoStepIndex = 0;
+          loadLessonPracticeState();
+          renderLessonUI();
+        };
+        pillsContainer.appendChild(btn);
+      });
+
+      document.getElementById('prev-lesson-btn').disabled = activeLessonIndex === 0;
+      document.getElementById('next-lesson-btn').disabled = activeLessonIndex === LESSONS.length - 1;
+
+      renderAlgorithmBadges();
+    }
+
+    function renderAlgorithmBadges() {
+      const lesson = LESSONS[activeLessonIndex];
+      const container = document.getElementById('algo-badges-container');
+      container.innerHTML = '';
+
+      lesson.algorithm.forEach((stepMove, idx) => {
+        const badge = document.createElement('span');
+        badge.textContent = stepMove;
+        if (idx < algoStepIndex) {
+          // Completed step
+          badge.className = 'mono-ltr px-3 py-1.5 rounded-lg text-sm font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else if (idx === algoStepIndex) {
+          // Current active step
+          badge.className = 'mono-ltr px-3.5 py-1.5 rounded-lg text-base font-black bg-amber-400 text-slate-950 shadow-lg shadow-amber-400/30 scale-110 transition-transform';
+        } else {
+          // Upcoming step
+          badge.className = 'mono-ltr px-3 py-1.5 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700';
+        }
+        container.appendChild(badge);
+      });
+
+      const total = lesson.algorithm.length;
+      const currentDisplay = Math.min(algoStepIndex + 1, total);
+      document.getElementById('algo-step-counter').textContent = algoStepIndex >= total
+        ? 'הושלם! ✓'
+        : `שלב ${currentDisplay} מתוך ${total}`;
+
+      highlightExpectedMoveButton(algoStepIndex < total ? lesson.algorithm[algoStepIndex] : null);
+    }
+
+    function highlightExpectedMoveButton(expectedMove) {
+      clearHighlightedMoveButtons();
+      if (!expectedMove || currentMode !== 'learn') return;
+      const btn = document.querySelector(`.move-btn[data-move="${expectedMove}"]`);
+      if (btn) btn.classList.add('highlight-next');
+    }
+
+    function clearHighlightedMoveButtons() {
+      document.querySelectorAll('.move-btn').forEach(b => b.classList.remove('highlight-next'));
+    }
+
+    function loadLessonPracticeState() {
+      const lesson = LESSONS[activeLessonIndex];
+      moveQueue = [];
+      currentAnim = null;
+      initCube();
+      resetTimerAndCounters();
+      algoStepIndex = 0;
+
+      // Apply setup moves instantaneously so the cube is ready for this lesson
+      lesson.setupMoves.forEach(mv => {
+        const def = MOVE_DEFS[mv];
+        if (def) commitRotationToState(def.axis, def.layer, def.angle);
+      });
+
+      updateCubeStatusBadge(checkIfSolved());
+      renderAlgorithmBadges();
+      const fb = document.getElementById('lesson-feedback');
+      fb.className = 'text-center text-xs font-bold min-h-[20px] text-sky-300';
+      fb.textContent = `מצב התרגול נטען! בצע כעת את המהלך המודגש: ${lesson.algorithm[0]}`;
+    }
+
+    function demoNextLessonMove() {
+      const lesson = LESSONS[activeLessonIndex];
+      if (algoStepIndex >= lesson.algorithm.length) {
+        loadLessonPracticeState();
+        return;
+      }
+      const nextMove = lesson.algorithm[algoStepIndex];
+      handleUserMove(nextMove);
+    }
+
+    function validateLessonStep(executedMove) {
+      const lesson = LESSONS[activeLessonIndex];
+      const fb = document.getElementById('lesson-feedback');
+
+      if (algoStepIndex >= lesson.algorithm.length) {
+        algoStepIndex = 0;
+        renderAlgorithmBadges();
+        return;
+      }
+
+      const expected = lesson.algorithm[algoStepIndex];
+      if (executedMove === expected) {
+        algoStepIndex++;
+        if (algoStepIndex >= lesson.algorithm.length) {
+          fb.className = 'text-center text-xs font-extrabold min-h-[20px] text-emerald-400';
+          fb.textContent = '🎉 מעולה! השלמת את האלגוריתם בהצלחה!';
+          showToast('כל הכבוד! השלמת את רצף השיעור 🎉', 'success');
+        } else {
+          fb.className = 'text-center text-xs font-bold min-h-[20px] text-emerald-300';
+          fb.textContent = `נכון! המהלך הבא: ${lesson.algorithm[algoStepIndex]}`;
+        }
+      } else {
+        fb.className = 'text-center text-xs font-bold min-h-[20px] text-rose-400';
+        fb.textContent = `ביצעת ${executedMove} במקום ${expected}. לחץ "טען מצב תרגול" לאיפוס מהיר.`;
+      }
+      renderAlgorithmBadges();
+    }
+
+    function changeLesson(delta) {
+      const nextIdx = activeLessonIndex + delta;
+      if (nextIdx >= 0 && nextIdx < LESSONS.length) {
+        activeLessonIndex = nextIdx;
+        algoStepIndex = 0;
+        loadLessonPracticeState();
+        renderLessonUI();
+      }
+    }
+
+    // ============================================================================
+    // TOAST NOTIFICATIONS
+    // ============================================================================
+    let toastTimeout = null;
+    function showToast(msg, type = 'info') {
+      const toast = document.getElementById('toast-banner');
+      toast.textContent = msg;
+      if (type === 'success') {
+        toast.className = 'absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-2xl border border-emerald-400/40 bg-emerald-950/90 text-emerald-200 backdrop-blur-md animate-pop whitespace-nowrap';
+      } else {
+        toast.className = 'absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-2xl border border-sky-400/40 bg-slate-900/95 text-sky-200 backdrop-blur-md animate-pop whitespace-nowrap';
+      }
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    // ============================================================================
+    // STARTUP
+    // ============================================================================
+    window.onload = function () {
+      initCube();
+      loadRecords();
+      renderLessonUI();
+      requestAnimationFrame(render);
+    };
+  </script>
+</body>
+</html>

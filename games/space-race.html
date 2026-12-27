@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>מרוץ חלל תלת־ממד</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#02030a; font-family:Arial,Helvetica,sans-serif; }
+  #game { position:fixed; inset:0; touch-action:none; }
+  canvas { display:block; }
+  #hud {
+    position:fixed; top:0; right:0; left:0; z-index:5; pointer-events:none;
+    display:flex; justify-content:space-between; align-items:flex-start; padding:12px 14px;
+    color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.8); font-weight:bold;
+  }
+  .panel { background:rgba(5,10,30,.45); border:1px solid rgba(120,200,255,.35); border-radius:14px; padding:8px 14px; backdrop-filter:blur(4px); }
+  #score { font-size:22px; }
+  #best { font-size:13px; color:#9fd8ff; margin-top:2px; }
+  #hearts { font-size:20px; letter-spacing:2px; }
+  #speed { font-size:13px; color:#ffd76a; margin-top:2px; text-align:center; }
+  #mute {
+    position:fixed; bottom:14px; left:14px; z-index:6; width:46px; height:46px; border-radius:50%;
+    border:1px solid rgba(120,200,255,.5); background:rgba(5,10,30,.55); color:#fff; font-size:20px; cursor:pointer;
+  }
+  #boost {
+    position:fixed; bottom:18px; right:16px; z-index:6; width:78px; height:78px; border-radius:50%;
+    border:2px solid rgba(255,190,80,.8); background:radial-gradient(circle at 35% 30%, rgba(255,220,140,.85), rgba(255,120,0,.55));
+    color:#fff; font-size:15px; font-weight:bold; cursor:pointer; text-shadow:0 1px 4px rgba(0,0,0,.6);
+    display:none; touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  #boost:active { transform:scale(.94); }
+  .overlay {
+    position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; color:#fff; padding:20px;
+    background:radial-gradient(ellipse at center, rgba(10,20,60,.25), rgba(2,3,12,.78));
+  }
+  .overlay h1 { font-size:clamp(34px,8vw,58px); margin-bottom:10px; text-shadow:0 0 24px rgba(80,180,255,.9),0 4px 10px #000; }
+  .overlay p { font-size:clamp(15px,3.6vw,19px); line-height:1.65; max-width:520px; text-shadow:0 2px 6px #000; }
+  .big-btn {
+    margin-top:24px; padding:16px 52px; font-size:24px; font-weight:bold; color:#fff; cursor:pointer;
+    border:none; border-radius:999px;
+    background:linear-gradient(180deg,#38b6ff,#1463d8);
+    box-shadow:0 0 26px rgba(56,182,255,.65),0 6px 16px rgba(0,0,0,.5);
+  }
+  .big-btn:active { transform:scale(.96); }
+  #finalScore { font-size:30px; color:#ffd76a; margin-top:8px; }
+  #flash { position:fixed; inset:0; z-index:4; pointer-events:none; background:radial-gradient(ellipse at center, transparent 40%, rgba(255,40,40,.55)); opacity:0; transition:opacity .12s; }
+  #toast {
+    position:fixed; top:18%; right:0; left:0; z-index:7; text-align:center; pointer-events:none;
+    color:#ffd76a; font-size:30px; font-weight:bold; text-shadow:0 0 18px rgba(255,180,0,.8),0 2px 6px #000; opacity:0;
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="flash"></div>
+<div id="toast"></div>
+
+<div id="hud" style="display:none">
+  <div class="panel">
+    <div id="score">ניקוד: 0</div>
+    <div id="best">שיא: 0</div>
+  </div>
+  <div class="panel">
+    <div id="hearts">❤️❤️❤️</div>
+    <div id="speed">מהירות ×1.0</div>
+  </div>
+</div>
+
+<button id="mute" title="צליל">🔊</button>
+<button id="boost">🚀<br>טורבו</button>
+
+<div class="overlay" id="startScreen">
+  <h1>🚀 מרוץ חלל</h1>
+  <p>טוסו בחללית בתלת־ממד בין אסטרואידים אמיתיים!<br>
+  התחמקו מהסלעים, עברו דרך טבעות הזהב ⭐ וצברו ניקוד.<br><br>
+  📱 בטלפון: גררו את האצבע כדי לזוז, החזיקו „טורבו“ למהירות<br>
+  💻 במחשב: חצים או WASD, ורווח לטורבו</p>
+  <button class="big-btn" id="startBtn">▶ שחקו</button>
+</div>
+
+<div class="overlay" id="overScreen" style="display:none">
+  <h1>💥 החללית התרסקה</h1>
+  <div id="finalScore"></div>
+  <p id="finalBest"></p>
+  <button class="big-btn" id="againBtn">🔄 שחקו שוב</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+// ---------- Renderer / Scene ----------
+var container = document.getElementById('game');
+var renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02030a);
+scene.fog = new THREE.FogExp2(0x050818, 0.0045);
+
+var camera = new THREE.PerspectiveCamera(72, window.innerWidth/window.innerHeight, 0.1, 900);
+camera.position.set(0, 3.4, 10.5);
+
+window.addEventListener('resize', function(){
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Lights ----------
+scene.add(new THREE.AmbientLight(0x334466, 0.9));
+var sun = new THREE.DirectionalLight(0xfff2d8, 1.9);
+sun.position.set(40, 30, 20);
+scene.add(sun);
+var rim = new THREE.DirectionalLight(0x4488ff, 0.8);
+rim.position.set(-30, -10, -40);
+scene.add(rim);
+var engineLight = new THREE.PointLight(0x33ccff, 2.2, 22);
+scene.add(engineLight);
+
+// ---------- Procedural textures ----------
+function makeCanvas(w,h,draw){
+  var c = document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'), w, h);
+  var t = new THREE.CanvasTexture(c);
+  return t;
+}
+var rockTexture = makeCanvas(256,256,function(ctx,w,h){
+  ctx.fillStyle = '#6b5a4a'; ctx.fillRect(0,0,w,h);
+  for (var i=0;i<2600;i++){
+    var g = 60 + Math.random()*90;
+    ctx.fillStyle = 'rgb('+(g+25)+','+(g+5)+','+(g-15)+')';
+    ctx.beginPath();
+    ctx.arc(Math.random()*w, Math.random()*h, 1+Math.random()*5, 0, 7);
+    ctx.fill();
+  }
+  for (var j=0;j<46;j++){ // craters
+    var x=Math.random()*w, y=Math.random()*h, r=5+Math.random()*20;
+    var grad = ctx.createRadialGradient(x,y,r*0.2,x,y,r);
+    grad.addColorStop(0,'rgba(30,22,16,0.85)');
+    grad.addColorStop(0.75,'rgba(70,56,42,0.5)');
+    grad.addColorStop(1,'rgba(140,118,95,0.25)');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
+  }
+});
+rockTexture.wrapS = rockTexture.wrapT = THREE.RepeatWrapping;
+
+function glowTexture(inner, outer){
+  return makeCanvas(128,128,function(ctx,w,h){
+    var grad = ctx.createRadialGradient(64,64,2,64,64,64);
+    grad.addColorStop(0, inner);
+    grad.addColorStop(0.35, outer);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
+  });
+}
+var engineGlowTex = glowTexture('rgba(255,255,255,1)','rgba(60,190,255,0.55)');
+var nebulaTexA = glowTexture('rgba(120,80,255,0.55)','rgba(60,30,160,0.22)');
+var nebulaTexB = glowTexture('rgba(255,90,170,0.45)','rgba(150,30,90,0.18)');
+var nebulaTexC = glowTexture('rgba(60,200,255,0.45)','rgba(20,80,180,0.18)');
+
+// ---------- Starfield (two layers, recycled) ----------
+function makeStars(count, size, spread){
+  var geo = new THREE.BufferGeometry();
+  var pos = new Float32Array(count*3);
+  var col = new Float32Array(count*3);
+  var palette = [[1,1,1],[0.75,0.85,1],[1,0.9,0.75],[0.8,1,0.95]];
+  for (var i=0;i<count;i++){
+    pos[i*3]   = (Math.random()-0.5)*spread;
+    pos[i*3+1] = (Math.random()-0.5)*spread*0.7;
+    pos[i*3+2] = -Math.random()*420;
+    var c = palette[(Math.random()*palette.length)|0];
+    var b = 0.45 + Math.random()*0.55;
+    col[i*3]=c[0]*b; col[i*3+1]=c[1]*b; col[i*3+2]=c[2]*b;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col,3));
+  var mat = new THREE.PointsMaterial({ size:size, vertexColors:true, sizeAttenuation:true, fog:false });
+  var points = new THREE.Points(geo, mat);
+  scene.add(points);
+  return points;
+}
+var starsFar  = makeStars(1600, 0.85, 340);
+var starsNear = makeStars(500, 1.7, 200);
+
+// ---------- Nebulas & distant planets ----------
+var nebulas = [];
+[nebulaTexA, nebulaTexB, nebulaTexC, nebulaTexA, nebulaTexC].forEach(function(tex,i){
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false, fog:false, opacity:0.85 }));
+  sp.position.set((i%2? -1:1)*(60+Math.random()*90), (Math.random()-0.5)*110, -320-Math.random()*120);
+  var s = 190 + Math.random()*160;
+  sp.scale.set(s, s*0.62, 1);
+  scene.add(sp); nebulas.push(sp);
+});
+
+function planetTexture(base, bands){
+  return makeCanvas(256,128,function(ctx,w,h){
+    ctx.fillStyle = base; ctx.fillRect(0,0,w,h);
+    bands.forEach(function(b){
+      ctx.fillStyle = b[0];
+      ctx.fillRect(0, b[1]*h, w, b[2]*h);
+    });
+    for (var i=0;i<900;i++){
+      ctx.fillStyle = 'rgba(255,255,255,'+(Math.random()*0.10)+')';
+      ctx.fillRect(Math.random()*w, Math.random()*h, 2+Math.random()*10, 1.5);
+    }
+  });
+}
+var planets = [];
+function addPlanet(tex, x, y, z, r, ringColor){
+  var p = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 40, 28),
+    new THREE.MeshStandardMaterial({ map:tex, roughness:0.85, metalness:0.05 })
+  );
+  p.position.set(x,y,z);
+  if (ringColor){
+    var ring = new THREE.Mesh(
+      new THREE.RingGeometry(r*1.35, r*2.15, 64),
+      new THREE.MeshBasicMaterial({ color:ringColor, transparent:true, opacity:0.4, side:THREE.DoubleSide })
+    );
+    ring.rotation.x = Math.PI/2.35;
+    p.add(ring);
+  }
+  scene.add(p); planets.push(p);
+  return p;
+}
+addPlanet(planetTexture('#b98a5a',[['rgba(230,200,160,.75)',.18,.12],['rgba(150,100,60,.8)',.38,.14],['rgba(240,220,190,.7)',.58,.1],['rgba(160,110,70,.8)',.78,.12]]),
+  -95, 38, -330, 30, 0xd8c39a);
+addPlanet(planetTexture('#2a6db0',[['rgba(120,200,255,.55)',.25,.16],['rgba(40,160,110,.5)',.5,.2],['rgba(255,255,255,.65)',.05,.1],['rgba(255,255,255,.6)',.85,.12]]),
+  110, -30, -380, 22, null);
+addPlanet(planetTexture('#8a4a72',[['rgba(255,160,200,.5)',.3,.18],['rgba(90,40,90,.7)',.62,.16]]),
+  70, 62, -420, 16, null);
+
+// ---------- The spaceship (built from parts, metallic) ----------
+var ship = new THREE.Group();
+(function buildShip(){
+  var hullMat  = new THREE.MeshStandardMaterial({ color:0xb9c6d4, metalness:0.9, roughness:0.32 });
+  var darkMat  = new THREE.MeshStandardMaterial({ color:0x2c3542, metalness:0.85, roughness:0.45 });
+  var accentMat= new THREE.MeshStandardMaterial({ color:0xd8433a, metalness:0.6, roughness:0.4 });
+  var glassMat = new THREE.MeshStandardMaterial({ color:0x7fd4ff, metalness:0.2, roughness:0.08, emissive:0x1a5a88, emissiveIntensity:0.7 });
+
+  // fuselage: stretched, tapered body pointing -Z
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.78, 3.6, 20), hullMat);
+  body.rotation.x = Math.PI/2;
+  ship.add(body);
+  var nose = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.7, 20), accentMat);
+  nose.rotation.x = -Math.PI/2;
+  nose.position.z = -2.6;
+  ship.add(nose);
+  var tail = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.62, 0.7, 20), darkMat);
+  tail.rotation.x = Math.PI/2;
+  tail.position.z = 2.05;
+  ship.add(tail);
+
+  // cockpit canopy
+  var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 18), glassMat);
+  canopy.scale.set(0.85, 0.62, 1.9);
+  canopy.position.set(0, 0.42, -0.55);
+  ship.add(canopy);
+
+  // wings (swept, flattened boxes) + red tips
+  [-1,1].forEach(function(side){
+    var wing = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.09, 1.25), hullMat);
+    wing.position.set(side*1.55, -0.12, 1.15);
+    wing.rotation.y = side*0.42;
+    wing.rotation.z = side*-0.10;
+    ship.add(wing);
+    var tip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.13, 0.8), accentMat);
+    tip.position.set(side*2.72, 0.02, 1.68);
+    tip.rotation.y = side*0.42;
+    ship.add(tip);
+    // engine pods under wings
+    var pod = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.36, 1.7, 16), darkMat);
+    pod.rotation.x = Math.PI/2;
+    pod.position.set(side*1.55, -0.42, 1.25);
+    ship.add(pod);
+    var podRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 10, 24), accentMat);
+    podRing.position.set(side*1.55, -0.42, 2.08);
+    ship.add(podRing);
+  });
+  // tail fin
+  var fin = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.05, 1.1), accentMat);
+  fin.position.set(0, 0.72, 1.65);
+  fin.rotation.x = 0.25;
+  ship.add(fin);
+
+  // glowing engine exhausts: cone + sprite glow
+  window.__engineGlows = [];
+  [[0,0,2.45,1.15],[-1.55,-0.42,2.15,0.8],[1.55,-0.42,2.15,0.8]].forEach(function(e){
+    var flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.30*e[3], 1.5*e[3], 16),
+      new THREE.MeshBasicMaterial({ color:0x66d9ff, transparent:true, opacity:0.75, blending:THREE.AdditiveBlending, depthWrite:false })
+    );
+    flame.rotation.x = Math.PI/2;
+    flame.position.set(e[0], e[1], e[2]+0.6*e[3]);
+    ship.add(flame);
+    var glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:engineGlowTex, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+    glow.position.set(e[0], e[1], e[2]+0.15);
+    glow.scale.set(1.9*e[3], 1.9*e[3], 1);
+    ship.add(glow);
+    window.__engineGlows.push({ flame:flame, glow:glow, base:e[3] });
+  });
+
+  // blinking wing lights
+  window.__navLights = [];
+  [[-2.85,0.08,1.75,0xff3344],[2.85,0.08,1.75,0x33ff88]].forEach(function(l){
+    var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11,10,10),
+      new THREE.MeshBasicMaterial({ color:l[3] }));
+    bulb.position.set(l[0],l[1],l[2]);
+    ship.add(bulb);
+    window.__navLights.push(bulb);
+  });
+
+  ship.traverse(function(o){ if (o.isMesh) o.castShadow = true; });
+})();
+scene.add(ship);
+
+// ---------- Asteroids ----------
+var asteroids = [];
+var rockMat = new THREE.MeshStandardMaterial({ map:rockTexture, bumpMap:rockTexture, bumpScale:0.6, roughness:0.95, metalness:0.05 });
+function makeAsteroidGeometry(radius){
+  var geo = new THREE.IcosahedronGeometry(radius, 2);
+  var posAttr = geo.attributes.position;
+  var v = new THREE.Vector3();
+  var seed = Math.random()*100;
+  for (var i=0;i<posAttr.count;i++){
+    v.fromBufferAttribute(posAttr, i);
+    var n = Math.sin(v.x*1.7+seed)*Math.cos(v.y*1.9+seed*2)*Math.sin(v.z*1.5+seed*3);
+    var d = 1 + n*0.30 + (Math.random()-0.5)*0.10;
+    v.multiplyScalar(d);
+    posAttr.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+function spawnAsteroid(zFar){
+  var r = 0.9 + Math.random()*2.1;
+  var mesh = new THREE.Mesh(makeAsteroidGeometry(r), rockMat);
+  mesh.position.set((Math.random()-0.5)*30, (Math.random()-0.5)*17, zFar ? -60-Math.random()*160 : -190);
+  mesh.rotation.set(Math.random()*7, Math.random()*7, Math.random()*7);
+  scene.add(mesh);
+  asteroids.push({
+    mesh:mesh, r:r*0.92,
+    rx:(Math.random()-0.5)*1.6, ry:(Math.random()-0.5)*1.6,
+    driftX:(Math.random()-0.5)*1.2, driftY:(Math.random()-0.5)*0.8
+  });
+}
+
+// ---------- Golden rings ----------
+var rings = [];
+var ringMat = new THREE.MeshStandardMaterial({ color:0xffc933, metalness:0.95, roughness:0.22, emissive:0x8a5a00, emissiveIntensity:0.55 });
+function spawnRing(){
+  var mesh = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.20, 14, 44), ringMat);
+  mesh.position.set((Math.random()-0.5)*20, (Math.random()-0.5)*11, -200);
+  scene.add(mesh);
+  rings.push({ mesh:mesh, taken:false, spin:Math.random()*7 });
+}
+
+// ---------- Particles (explosions / sparkles) ----------
+var particleSystems = [];
+function burst(pos, color, count, speed, size, life){
+  var geo = new THREE.BufferGeometry();
+  var p = new Float32Array(count*3);
+  var vel = [];
+  for (var i=0;i<count;i++){
+    p[i*3]=pos.x; p[i*3+1]=pos.y; p[i*3+2]=pos.z;
+    var th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1), s=speed*(0.3+Math.random()*0.9);
+    vel.push([s*Math.sin(ph)*Math.cos(th), s*Math.sin(ph)*Math.sin(th), s*Math.cos(ph)+6]);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(p,3));
+  var mat = new THREE.PointsMaterial({ color:color, size:size, transparent:true, opacity:1, blending:THREE.AdditiveBlending, depthWrite:false });
+  var points = new THREE.Points(geo, mat);
+  scene.add(points);
+  particleSystems.push({ points:points, vel:vel, life:life, age:0 });
+}
+
+// ---------- Sound (WebAudio, no files) ----------
+var audioCtx = null, muted = false;
+function beep(freq, dur, type, vol, slideTo){
+  if (muted) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime+dur);
+    g.gain.setValueAtTime(vol || 0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  } catch(e){}
+}
+function noiseBurst(dur, vol){
+  if (muted) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    var len = audioCtx.sampleRate*dur;
+    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i=0;i<len;i++) data[i] = (Math.random()*2-1)*(1-i/len);
+    var src = audioCtx.createBufferSource(); src.buffer = buf;
+    var g = audioCtx.createGain(); g.gain.value = vol;
+    var f = audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=900;
+    src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+    src.start();
+  } catch(e){}
+}
+document.getElementById('mute').addEventListener('click', function(){
+  muted = !muted;
+  this.textContent = muted ? '🔇' : '🔊';
+});
+
+// ---------- Game state ----------
+var playing = false, score = 0, lives = 3, elapsed = 0, invulnUntil = 0;
+var best = 0;
+try { best = parseInt(localStorage.getItem('spaceRaceBest') || '0', 10) || 0; } catch(e){ best = 0; }
+var shipX = 0, shipY = 0, targetX = 0, targetY = 0, velX = 0, velY = 0;
+var boosting = false, shake = 0, ringTimer = 3, toastTimer = 0;
+var keys = {};
+
+var scoreEl = document.getElementById('score'), bestEl = document.getElementById('best');
+var heartsEl = document.getElementById('hearts'), speedEl = document.getElementById('speed');
+var hudEl = document.getElementById('hud'), flashEl = document.getElementById('flash'), toastEl = document.getElementById('toast');
+var boostBtn = document.getElementById('boost');
+
+function toast(text){
+  toastEl.textContent = text;
+  toastEl.style.opacity = '1';
+  toastTimer = 1.1;
+}
+function updateHud(speedMul){
+  scoreEl.textContent = 'ניקוד: ' + Math.floor(score);
+  bestEl.textContent = 'שיא: ' + best;
+  heartsEl.textContent = '❤️'.repeat(Math.max(0,lives)) + '🖤'.repeat(Math.max(0,3-lives));
+  if (speedMul) speedEl.textContent = 'מהירות ×' + speedMul.toFixed(1) + (boosting ? ' 🔥' : '');
+}
+
+function clearField(){
+  asteroids.forEach(function(a){ scene.remove(a.mesh); a.mesh.geometry.dispose(); });
+  asteroids = [];
+  rings.forEach(function(r){ scene.remove(r.mesh); });
+  rings = [];
+  for (var i=0;i<26;i++) spawnAsteroid(true);
+}
+
+function startGame(){
+  score = 0; lives = 3; elapsed = 0; invulnUntil = 0;
+  shipX = shipY = targetX = targetY = velX = velY = 0;
+  ship.visible = true;
+  clearField();
+  ringTimer = 2.5;
+  playing = true;
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('overScreen').style.display = 'none';
+  hudEl.style.display = 'flex';
+  if ('ontouchstart' in window) boostBtn.style.display = 'block';
+  updateHud(1);
+  beep(440, 0.18, 'sawtooth', 0.06, 880);
+}
+function gameOver(){
+  playing = false;
+  ship.visible = false;
+  boostBtn.style.display = 'none';
+  burst(ship.position, 0xffaa33, 160, 14, 0.55, 1.4);
+  burst(ship.position, 0xff5533, 90, 9, 0.8, 1.1);
+  noiseBurst(0.8, 0.35);
+  shake = 1.2;
+  var finalScore = Math.floor(score);
+  var isRecord = finalScore > best;
+  if (isRecord){
+    best = finalScore;
+    try { localStorage.setItem('spaceRaceBest', String(best)); } catch(e){}
+  }
+  document.getElementById('finalScore').textContent = 'ניקוד: ' + finalScore;
+  document.getElementById('finalBest').textContent = isRecord ? '🏆 שיא חדש!' : 'השיא שלכם: ' + best;
+  setTimeout(function(){
+    document.getElementById('overScreen').style.display = 'flex';
+    hudEl.style.display = 'none';
+  }, 900);
+}
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('againBtn').addEventListener('click', startGame);
+
+// ---------- Controls ----------
+var dragging = false, lastPX = 0, lastPY = 0;
+function pointerDown(x,y){ dragging = true; lastPX = x; lastPY = y; }
+function pointerMove(x,y){
+  if (!dragging) return;
+  targetX += (x-lastPX) * 0.045;
+  targetY -= (y-lastPY) * 0.045;
+  lastPX = x; lastPY = y;
+}
+function pointerUp(){ dragging = false; }
+container.addEventListener('touchstart', function(e){ pointerDown(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive:false });
+container.addEventListener('touchmove',  function(e){ pointerMove(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive:false });
+container.addEventListener('touchend',   function(e){ pointerUp(); e.preventDefault(); }, { passive:false });
+container.addEventListener('mousedown', function(e){ pointerDown(e.clientX, e.clientY); });
+window.addEventListener('mousemove', function(e){ pointerMove(e.clientX, e.clientY); });
+window.addEventListener('mouseup', pointerUp);
+
+window.addEventListener('keydown', function(e){
+  keys[e.code] = true;
+  if (e.code === 'Space'){ boosting = true; e.preventDefault(); }
+  if ((e.code === 'Enter' || e.code === 'Space') && !playing &&
+      document.getElementById('overScreen').style.display === 'flex') startGame();
+});
+window.addEventListener('keyup', function(e){
+  keys[e.code] = false;
+  if (e.code === 'Space') boosting = false;
+});
+boostBtn.addEventListener('touchstart', function(e){ boosting = true; e.preventDefault(); }, { passive:false });
+boostBtn.addEventListener('touchend',   function(e){ boosting = false; e.preventDefault(); }, { passive:false });
+boostBtn.addEventListener('mousedown', function(){ boosting = true; });
+boostBtn.addEventListener('mouseup',   function(){ boosting = false; });
+
+// ---------- Main loop ----------
+var clock = new THREE.Clock();
+var BOUND_X = 13, BOUND_Y = 7.5;
+
+function moveStars(points, dist){
+  var pos = points.geometry.attributes.position;
+  for (var i=0;i<pos.count;i++){
+    var z = pos.getZ(i) + dist;
+    if (z > 14) z -= 420;
+    pos.setZ(i, z);
+  }
+  pos.needsUpdate = true;
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.05);
+  var t = clock.elapsedTime;
+
+  var speedMul = playing ? Math.min(1 + elapsed/45, 2.6) : 0.55;
+  var boostMul = (playing && boosting) ? 1.85 : 1;
+  var worldSpeed = 34 * speedMul * boostMul;
+
+  if (playing){
+    elapsed += dt;
+    score += dt * 10 * speedMul * boostMul;
+
+    // keyboard steering
+    var ks = 26 * dt;
+    if (keys['ArrowLeft']  || keys['KeyA']) targetX -= ks;
+    if (keys['ArrowRight'] || keys['KeyD']) targetX += ks;
+    if (keys['ArrowUp']    || keys['KeyW']) targetY += ks*0.8;
+    if (keys['ArrowDown']  || keys['KeyS']) targetY -= ks*0.8;
+    targetX = Math.max(-BOUND_X, Math.min(BOUND_X, targetX));
+    targetY = Math.max(-BOUND_Y, Math.min(BOUND_Y, targetY));
+
+    // smooth ship movement + banking
+    var prevX = shipX, prevY = shipY;
+    shipX += (targetX-shipX) * Math.min(1, dt*7);
+    shipY += (targetY-shipY) * Math.min(1, dt*7);
+    velX = dt > 0 ? (shipX-prevX)/dt : 0;
+    velY = dt > 0 ? (shipY-prevY)/dt : 0;
+    ship.position.set(shipX, shipY + Math.sin(t*2.2)*0.08, 0);
+    ship.rotation.z = THREE.MathUtils.clamp(-velX*0.045, -0.85, 0.85);
+    ship.rotation.x = THREE.MathUtils.clamp(velY*0.030, -0.5, 0.5);
+    ship.rotation.y = THREE.MathUtils.clamp(-velX*0.020, -0.4, 0.4);
+
+    // invulnerability blink
+    ship.visible = !(t < invulnUntil && Math.floor(t*10)%2 === 0);
+
+    // rings
+    ringTimer -= dt;
+    if (ringTimer <= 0){ spawnRing(); ringTimer = 4.5 + Math.random()*3.5; }
+
+    updateHud(speedMul*boostMul);
+  } else {
+    // gentle idle float on menus
+    ship.position.set(Math.sin(t*0.5)*1.6, Math.sin(t*0.8)*0.5, 0);
+    ship.rotation.z = Math.sin(t*0.5)*-0.14;
+    ship.rotation.y = Math.sin(t*0.35)*0.22;
+    ship.rotation.x = 0;
+    if (asteroids.length === 0) clearField();
+  }
+
+  // engine flames flicker + boost stretch
+  var flameScale = (boosting && playing ? 1.9 : 1) * (1 + Math.sin(t*42)*0.16 + Math.random()*0.08);
+  window.__engineGlows.forEach(function(e){
+    e.flame.scale.set(1, flameScale, 1);
+    var gs = 1.9*e.base*(boosting && playing ? 1.45 : 1)*(1+Math.sin(t*36)*0.10);
+    e.glow.scale.set(gs, gs, 1);
+  });
+  engineLight.position.set(ship.position.x, ship.position.y, ship.position.z+3.2);
+  engineLight.intensity = boosting && playing ? 3.6 : 2.1;
+  window.__navLights.forEach(function(b,i){
+    b.visible = Math.floor(t*1.6 + i)%2 === 0;
+  });
+
+  // camera follows with lag + FOV kick on boost
+  var camTX = ship.position.x*0.55, camTY = 3.4 + ship.position.y*0.45;
+  camera.position.x += (camTX-camera.position.x)*Math.min(1,dt*4);
+  camera.position.y += (camTY-camera.position.y)*Math.min(1,dt*4);
+  camera.position.z = 10.5;
+  if (shake > 0){
+    shake = Math.max(0, shake - dt*1.6);
+    camera.position.x += (Math.random()-0.5)*shake*0.9;
+    camera.position.y += (Math.random()-0.5)*shake*0.9;
+  }
+  camera.lookAt(ship.position.x*0.8, ship.position.y*0.8 + 0.4, -30);
+  var targetFov = boosting && playing ? 84 : 72;
+  if (Math.abs(camera.fov-targetFov) > 0.1){
+    camera.fov += (targetFov-camera.fov)*Math.min(1,dt*5);
+    camera.updateProjectionMatrix();
+  }
+
+  // world motion
+  moveStars(starsFar, worldSpeed*dt*0.55);
+  moveStars(starsNear, worldSpeed*dt);
+  planets.forEach(function(p){ p.rotation.y += dt*0.01; });
+
+  // asteroids
+  for (var i=asteroids.length-1;i>=0;i--){
+    var a = asteroids[i];
+    a.mesh.position.z += worldSpeed*dt;
+    a.mesh.position.x += a.driftX*dt;
+    a.mesh.position.y += a.driftY*dt;
+    a.mesh.rotation.x += a.rx*dt;
+    a.mesh.rotation.y += a.ry*dt;
+
+    if (playing && t >= invulnUntil){
+      var dz = a.mesh.position.z - ship.position.z;
+      if (Math.abs(dz) < a.r + 0.9){
+        var dx = a.mesh.position.x - ship.position.x;
+        var dy = a.mesh.position.y - ship.position.y;
+        if (dx*dx + dy*dy < Math.pow(a.r+0.75, 2)){
+          // hit!
+          lives--;
+          invulnUntil = t + 1.6;
+          shake = 0.9;
+          flashEl.style.opacity = '1';
+          setTimeout(function(){ flashEl.style.opacity = '0'; }, 140);
+          burst(a.mesh.position, 0xff8844, 70, 10, 0.5, 0.9);
+          burst(a.mesh.position, 0xbb9977, 50, 7, 0.65, 1.1);
+          noiseBurst(0.45, 0.3);
+          beep(160, 0.35, 'sawtooth', 0.14, 60);
+          scene.remove(a.mesh); a.mesh.geometry.dispose();
+          asteroids.splice(i,1);
+          spawnAsteroid(false);
+          updateHud(speedMul*boostMul);
+          if (lives <= 0){ gameOver(); }
+          else toast('💥 פגיעה! נשארו ' + lives + ' לבבות');
+          continue;
+        }
+      }
+    }
+    if (a.mesh.position.z > 16){
+      scene.remove(a.mesh); a.mesh.geometry.dispose();
+      asteroids.splice(i,1);
+      spawnAsteroid(false);
+      if (playing) score += 5; // dodged one
+    }
+  }
+
+  // rings
+  for (var j=rings.length-1;j>=0;j--){
+    var r = rings[j];
+    r.mesh.position.z += worldSpeed*dt;
+    r.spin += dt*1.4;
+    r.mesh.rotation.y = Math.sin(r.spin)*0.35;
+    var s = 1 + Math.sin(t*4 + j)*0.05;
+    r.mesh.scale.set(s,s,s);
+    if (playing && !r.taken && Math.abs(r.mesh.position.z - ship.position.z) < 1.6){
+      var rdx = r.mesh.position.x - ship.position.x;
+      var rdy = r.mesh.position.y - ship.position.y;
+      if (rdx*rdx + rdy*rdy < 2.3*2.3){
+        r.taken = true;
+        score += 100;
+        toast('⭐ +100');
+        burst(r.mesh.position, 0xffd76a, 60, 8, 0.5, 0.8);
+        beep(880, 0.16, 'sine', 0.14, 1320);
+        setTimeout(function(){ beep(1320, 0.2, 'sine', 0.12, 1760); }, 90);
+        scene.remove(r.mesh);
+        rings.splice(j,1);
+        continue;
+      }
+    }
+    if (r.mesh.position.z > 16){
+      scene.remove(r.mesh);
+      rings.splice(j,1);
+    }
+  }
+
+  // particles
+  for (var k=particleSystems.length-1;k>=0;k--){
+    var ps = particleSystems[k];
+    ps.age += dt;
+    var pp = ps.points.geometry.attributes.position;
+    for (var m=0;m<pp.count;m++){
+      pp.setXYZ(m,
+        pp.getX(m) + ps.vel[m][0]*dt,
+        pp.getY(m) + ps.vel[m][1]*dt,
+        pp.getZ(m) + ps.vel[m][2]*dt);
+    }
+    pp.needsUpdate = true;
+    ps.points.material.opacity = Math.max(0, 1 - ps.age/ps.life);
+    if (ps.age >= ps.life){
+      scene.remove(ps.points);
+      ps.points.geometry.dispose();
+      ps.points.material.dispose();
+      particleSystems.splice(k,1);
+    }
+  }
+
+  if (toastTimer > 0){
+    toastTimer -= dt;
+    if (toastTimer <= 0) toastEl.style.opacity = '0';
+  }
+
+  renderer.render(scene, camera);
+}
+clearField();
+updateHud(1);
+animate();
+})();
+</script>
+<script src="/bootstrap.js"></script>
+<script src="/resizing_sdk.js"></script>
+</body>
+</html>

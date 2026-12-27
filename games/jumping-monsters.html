@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>מפלצות קופצות - אן משחקים</title>
+<script src="/bootstrap.js"></script>
+<script src="/resizing_sdk.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:#0b0618;color:#fff;font-family:Arial,sans-serif;text-align:center;padding:10px;overflow-x:hidden}
+h1{margin:6px 0;font-size:clamp(24px,6vw,36px)}
+#hud{font-size:clamp(16px,4.5vw,20px);font-weight:bold;margin:6px 0}
+#wrap{position:relative;width:min(96vw,800px);margin:0 auto;aspect-ratio:800/500}
+canvas{display:block;width:100%;height:100%;background:linear-gradient(#17102e,#0b0618);border:3px solid #a855f7;border-radius:16px;touch-action:none}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(8,4,20,.86);border-radius:16px;padding:16px}
+#overlay.hidden{display:none}
+#overlay .big{font-size:clamp(24px,6vw,38px);font-weight:bold}
+#overlay .small{font-size:clamp(14px,4vw,18px);line-height:1.6}
+button{padding:12px 28px;border:0;border-radius:999px;background:linear-gradient(90deg,#ec4899,#a855f7);color:#fff;font-size:19px;font-weight:bold;cursor:pointer;touch-action:manipulation;margin:4px}
+button:active{transform:scale(.96)}
+button.ghost{background:#2a2150}
+</style>
+</head>
+<body>
+<h1>👾 מפלצות קופצות</h1>
+<div id="hud">ניקוד: 0 | שיא: 0 | ❤️❤️❤️</div>
+<div id="wrap">
+  <canvas id="game" width="800" height="500"></canvas>
+  <div id="overlay">
+    <div class="big" id="ovTitle">👾 מפלצות קופצות</div>
+    <div class="small" id="ovText">
+      המפלצות קופצות עליכם מכל הצדדים! זוזו למעלה ולמטה כדי להתחמק.<br>
+      📱 גררו אצבע | 💻 חצים / W / S או עכבר<br>
+      תפסו כוחות: 🛡️ מגן · 🐌 האטה · 💣 פצצה · ❤️ לב
+    </div>
+    <div>
+      <button id="startBtn">▶️ התחילו לשחק</button>
+      <button id="shareBtn" class="ghost" style="display:none">📤 שתפו ניקוד</button>
+    </div>
+  </div>
+</div>
+<button id="muteBtn" class="ghost">🔊 צליל</button>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const hud=document.getElementById('hud'),overlay=document.getElementById('overlay');
+const ovTitle=document.getElementById('ovTitle'),ovText=document.getElementById('ovText');
+const startBtn=document.getElementById('startBtn'),shareBtn=document.getElementById('shareBtn');
+const W=800,H=500;
+const MONSTERS=['👾','👽','🦇','🎃','👹'];
+const POWERS=[['🛡️','shield'],['🐌','slow'],['💣','bomb'],['❤️','heart']];
+let playerY,monsters,particles,powers,keys,score,lives,running=false;
+let spawnTimer,powerTimer,lastTime,invulnUntil=0,shieldUntil=0,slowUntil=0,nextBoss=500;
+let pointerY=null,muted=false,audioCtx=null;
+let best=parseInt(localStorage.getItem('jumpingMonstersHighScore')||'0');
+const stars=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*2+.5}));
+
+function beep(freq,dur=.12,type='square'){
+  if(muted)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type;o.frequency.value=freq;
+    g.gain.setValueAtTime(.08,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+    o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function updateHud(){
+  hud.textContent=`ניקוד: ${score} | שיא: ${best} | ${'❤️'.repeat(Math.max(lives,0))}`+
+    (performance.now()<shieldUntil?' | 🛡️':'')+(performance.now()<slowUntil?' | 🐌':'');
+}
+function reset(){
+  playerY=H/2;monsters=[];particles=[];powers=[];keys={};
+  score=0;lives=3;invulnUntil=0;shieldUntil=0;slowUntil=0;nextBoss=500;pointerY=null;
+  updateHud();draw();
+}
+function startGame(){
+  reset();running=true;overlay.classList.add('hidden');shareBtn.style.display='none';
+  clearInterval(spawnTimer);clearInterval(powerTimer);
+  spawnTimer=setInterval(spawnMonster,1150);
+  powerTimer=setInterval(spawnPower,9000);
+  lastTime=performance.now();requestAnimationFrame(loop);
+}
+function endGame(){
+  running=false;clearInterval(spawnTimer);clearInterval(powerTimer);
+  if(score>best){best=score;localStorage.setItem('jumpingMonstersHighScore',String(best));}
+  updateHud();beep(160,.4,'sawtooth');
+  ovTitle.textContent='💥 המשחק נגמר!';
+  ovText.innerHTML=`המפלצות תפסו אתכם.<br>ניקוד: <b>${score}</b> | שיא: <b>${best}</b>`;
+  startBtn.textContent='🔄 שחקו שוב';shareBtn.style.display='';
+  overlay.classList.remove('hidden');
+}
+function difficulty(){return Math.min(1+score/600,2.4)}
+function spawnMonster(boss=false){
+  if(!running)return;
+  const fromLeft=Math.random()<.5,size=boss?120:54+Math.random()*26;
+  monsters.push({
+    x:fromLeft?-size:W+size,y:60+Math.random()*(H-160),size,
+    vx:(2.6+Math.random()*1.6)*difficulty()*(fromLeft?1:-1)*(boss?.55:1),
+    vy:-(Math.random()*3+4),emoji:boss?'👹':MONSTERS[Math.floor(Math.random()*4)],boss
+  });
+  if(!boss){
+    clearInterval(spawnTimer);
+    spawnTimer=setInterval(spawnMonster,Math.max(520,1150/difficulty()));
+  }
+}
+function spawnPower(){
+  if(!running)return;
+  const [emoji,type]=POWERS[Math.floor(Math.random()*POWERS.length)];
+  powers.push({x:80+Math.random()*(W-160),y:60+Math.random()*(H-120),emoji,type,until:performance.now()+6000});
+}
+function explode(x,y){
+  for(let i=0;i<16;i++)particles.push({x,y,vx:(Math.random()-.5)*7,vy:(Math.random()-.5)*7,life:28});
+}
+function applyPower(type){
+  const now=performance.now();beep(880,.15,'sine');
+  if(type==='shield')shieldUntil=now+8000;
+  if(type==='slow')slowUntil=now+6000;
+  if(type==='heart')lives=Math.min(5,lives+1);
+  if(type==='bomb'){
+    monsters.forEach(m=>{explode(m.x,m.y);score+=m.boss?50:10;});
+    monsters=[];beep(90,.35,'sawtooth');
+  }
+  updateHud();
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#fff';
+  stars.forEach(s=>{ctx.globalAlpha=.5;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill();});
+  ctx.globalAlpha=1;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  powers.forEach(p=>{ctx.font='40px Arial';ctx.fillText(p.emoji,p.x,p.y);});
+  monsters.forEach(m=>{ctx.font=`${m.size}px Arial`;ctx.fillText(m.emoji,m.x,m.y);});
+  const now=performance.now();
+  if(now<shieldUntil){
+    ctx.strokeStyle='#38bdf8';ctx.lineWidth=4;ctx.shadowColor='#38bdf8';ctx.shadowBlur=16;
+    ctx.beginPath();ctx.arc(W/2,playerY,52,0,7);ctx.stroke();ctx.shadowBlur=0;
+  }
+  if(!(now<invulnUntil&&Math.floor(now/120)%2)){
+    ctx.font='64px Arial';ctx.fillText('🧑‍🚀',W/2,playerY);
+  }
+  ctx.fillStyle='#f0abfc';
+  particles.forEach(p=>{ctx.globalAlpha=Math.max(p.life/28,0);ctx.fillRect(p.x,p.y,6,6);});
+  ctx.globalAlpha=1;
+}
+function loop(now){
+  if(!running)return;
+  const dt=Math.min((now-lastTime)/16.7,3);lastTime=now;
+  const slow=now<slowUntil?.45:1;
+  if(keys['arrowup']||keys['w']||keys["'"])playerY-=7*dt;
+  if(keys['arrowdown']||keys['s']||keys['ד'])playerY+=7*dt;
+  if(pointerY!==null)playerY+=(pointerY-playerY)*.3;
+  playerY=Math.max(45,Math.min(H-45,playerY));
+
+  if(score>=nextBoss){nextBoss+=500;spawnMonster(true);beep(220,.3,'sawtooth');}
+
+  particles=particles.filter(p=>--p.life>0);
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;});
+  powers=powers.filter(p=>{
+    if(now>p.until)return false;
+    if(Math.abs(p.x-W/2)<55&&Math.abs(p.y-playerY)<55){applyPower(p.type);return false;}
+    return true;
+  });
+
+  monsters=monsters.filter(m=>{
+    m.x+=m.vx*dt*slow;m.y+=m.vy*dt*slow;m.vy+=.28*dt*slow;
+    if(m.y>H-m.size/2-6){m.y=H-m.size/2-6;m.vy=-(Math.random()*4+7);}
+    if(m.y<m.size/2+6){m.y=m.size/2+6;m.vy=Math.abs(m.vy);}
+    if((m.vx>0&&m.x>W+m.size)||(m.vx<0&&m.x<-m.size)){
+      score+=m.boss?50:10;updateHud();return false;
+    }
+    const hit=Math.abs(m.x-W/2)<(m.size/2+26)&&Math.abs(m.y-playerY)<(m.size/2+30);
+    if(hit&&now>=invulnUntil){
+      explode(m.x,m.y);
+      if(now<shieldUntil){score+=10;beep(660,.12,'sine');}
+      else{
+        lives--;invulnUntil=now+1200;beep(180,.25,'sawtooth');
+        if(lives<=0){updateHud();draw();endGame();return false;}
+      }
+      updateHud();return false;
+    }
+    return true;
+  });
+  draw();
+  if(running)requestAnimationFrame(loop);
+}
+window.addEventListener('keydown',e=>{
+  if(['ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();
+  keys[e.key.toLowerCase()]=true;pointerY=null;
+});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function pointerPos(e){
+  const r=canvas.getBoundingClientRect();
+  return (e.clientY-r.top)/r.height*H;
+}
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);pointerY=pointerPos(e);});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)pointerY=pointerPos(e);});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+startBtn.onclick=startGame;
+document.getElementById('muteBtn').onclick=e=>{
+  muted=!muted;e.target.textContent=muted?'🔇 שקט':'🔊 צליל';
+};
+shareBtn.onclick=async()=>{
+  const text=`👾 צברתי ${score} נקודות ב„מפלצות קופצות“ באן משחקים! תוכלו לעבור אותי? https://6af578ed11504.site123.me`;
+  try{
+    if(navigator.share)await navigator.share({text});
+    else{await navigator.clipboard.writeText(text);shareBtn.textContent='✅ הועתק!';}
+  }catch(e){}
+};
+reset();
+</script>
+</body>
+</html>

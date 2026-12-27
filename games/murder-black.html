@@ -1,0 +1,484 @@
+
+<!DOCTYPE html>
+<html lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Murder black - אן משחקים</title>
+    <link rel="icon" type="image/png" href="https://an-games.vercel.app/logos/black.png">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        body {
+            background: #222;
+            color: white;
+            text-align: center;
+            font-family: sans-serif;
+            margin: 0;
+            padding: 10px;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        h1 { color: #ffcc00; margin: 5px; font-size: 22px; }
+        #status { font-size: 16px; margin-bottom: 10px; color: #ff3333; font-weight: bold; }
+        
+        #game-area {
+            width: 450px;
+            height: 450px;
+            background: #fff;
+            position: relative;
+            margin: 0 auto;
+            border: 4px solid #555;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .player-container {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: left 0.05s linear, top 0.05s linear;
+            transform: translate(-50%, -50%);
+        }
+
+        .player-emoji {
+            font-size: 32px;
+        }
+        
+        .boss .player-emoji {
+            font-size: 60px;
+            filter: drop-shadow(0 0 15px rgba(255, 0, 0, 0.8));
+        }
+
+        .health-bar-container {
+            width: 50px;
+            height: 6px;
+            background: #ddd;
+            border: 1px solid #333;
+            border-radius: 3px;
+            margin-bottom: 4px;
+            overflow: hidden;
+        }
+
+        .boss .health-bar-container {
+            width: 80px;
+            height: 8px;
+        }
+
+        .health-bar {
+            width: 100%;
+            height: 100%;
+            background: #00ff00;
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+        
+        .me::before {
+            content: '⬇️';
+            position: absolute;
+            top: -28px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 16px;
+            z-index: 10;
+            animation: bounce 0.6s infinite alternate;
+        }
+
+        @keyframes bounce {
+            from { top: -25px; }
+            to { top: -33px; }
+        }
+
+        .boss.me::before {
+            top: -33px;
+        }
+        
+        #weapon-dock {
+            margin-top: 10px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .weapon-box {
+            background: #333;
+            padding: 8px;
+            border-radius: 8px;
+            border: 2px solid #555;
+            width: 90px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .weapon-box.selected { border-color: #ffcc00; background: #555; }
+        .weapon-box.used { opacity: 0.3; }
+
+        .bullet {
+            position: absolute;
+            font-size: 20px;
+            z-index: 10;
+            transition: all 0.4s linear;
+        }
+
+        #touch-controls {
+            display: none;
+            margin-top: 15px;
+            justify-content: space-around;
+            align-items: center;
+        }
+
+        .joystick-container {
+            width: 100px;
+            height: 100px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid #888;
+            border-radius: 50%;
+            position: relative;
+            touch-action: none;
+        }
+
+        .joystick-stick {
+            width: 40px;
+            height: 40px;
+            background: #ffcc00;
+            border-radius: 50%;
+            position: absolute;
+            top: 30px;
+            left: 30px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>👨🏻 נגד 👨🏿: קרב הבוס</h1>
+    <div id="status">מתחבר לשרת... 🌐</div>
+    
+    <div id="game-area"></div>
+
+    <div id="weapon-dock">
+        <div class="weapon-box selected" id="w-pistol" onclick="selectWeapon('pistol')"><b>[1]</b><br>🔫 אקדח<br>נזק: 15%</div>
+        <div class="weapon-box" id="w-rocket" onclick="selectWeapon('rocket')"><b>[2]</b><br>🚀 טיל<br>נזק: 25%<br><span id="rocket-status">מוכן</span></div>
+        <div class="weapon-box" id="w-bomb" onclick="selectWeapon('bomb')"><b>[3]</b><br>💣 פצצה<br>נזק: 50%<br><span id="bomb-status">1 נותר</span></div>
+    </div>
+
+    <div id="touch-controls">
+        <div>
+            <small>ג'ויסטיק תנועה</small>
+            <div class="joystick-container" id="move-joystick">
+                <div class="joystick-stick" id="move-stick"></div>
+            </div>
+        </div>
+        <div>
+            <small>ג'ויסטיק ירי</small>
+            <div class="joystick-container" id="aim-joystick">
+                <div class="joystick-stick" id="aim-stick" style="background: #ff3333;"></div>
+            </div>
+        </div>
+    </div>
+
+    <p style="color: #aaa; font-size: 12px; margin-top: 10px;">תנועה: <b>חצים</b> | כיוון נשק: <b>WASD</b> | ירי אקטיבי: <b>Enter</b> | נשקים: <b>1, 2, 3</b></p>
+
+    <script>
+        const socket = io('https://murder-black.onrender.com'); 
+        const gameArea = document.getElementById('game-area');
+        const statusText = document.getElementById('status');
+        
+        let localPlayer = null;
+        let allPlayers = {};
+        let selectedWeapon = 'pistol';
+
+        let bombUsed = false;
+        let rocketCharging = false;
+        let aimDir = { x: 0, y: 0 };
+
+        if ('ontouchstart' in window) {
+            document.getElementById('touch-controls').style.display = 'flex';
+        }
+
+        socket.on('connect', () => {
+            statusText.innerText = "מחובר! מחכים למינימום 3 שחקנים...";
+        });
+
+        socket.on('currentPlayers', (data) => {
+            handleSetup(data.players);
+        });
+
+        socket.on('gameStarted', (data) => {
+            statusText.innerHTML = "🔥 הקרב התחיל! 🔥";
+            bombUsed = false;
+            rocketCharging = false;
+            document.getElementById('bomb-status').innerText = "1 נותר";
+            document.getElementById('rocket-status').innerText = "מוכן";
+            document.getElementById('w-bomb').classList.remove('used');
+            handleSetup(data.players);
+        });
+
+        function handleSetup(playersList) {
+            gameArea.innerHTML = '';
+            allPlayers = playersList;
+            Object.keys(playersList).forEach((id) => {
+                const isMe = (id === socket.id);
+                if (isMe) localPlayer = playersList[id];
+                drawPlayer(playersList[id], isMe);
+            });
+        }
+
+        function drawPlayer(p, isMe) {
+            let container = document.getElementById('p-' + p.id);
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'p-' + p.id;
+                container.className = 'player-container';
+                
+                const barContainer = document.createElement('div');
+                barContainer.className = 'health-bar-container';
+                const bar = document.createElement('div');
+                bar.className = 'health-bar';
+                bar.id = 'hp-' + p.id;
+                barContainer.appendChild(bar);
+                container.appendChild(barContainer);
+
+                const emojiDiv = document.createElement('div');
+                emojiDiv.className = 'player-emoji';
+                emojiDiv.innerText = p.emoji;
+                container.appendChild(emojiDiv);
+
+                gameArea.appendChild(container);
+            }
+
+            container.style.left = p.x + 'px';
+            container.style.top = p.y + 'px';
+
+            if (p.isBoss) container.classList.add('boss');
+            else container.classList.remove('boss');
+
+            if (isMe) container.classList.add('me');
+            else container.classList.remove('me');
+
+            updateHealthBar(p.id, p.hp);
+        }
+
+        function updateHealthBar(id, hpPercentage) {
+            const bar = document.getElementById('hp-' + id);
+            if (bar) {
+                bar.style.width = hpPercentage + '%';
+                if (hpPercentage > 50) bar.style.backgroundColor = '#00ff00';
+                else if (hpPercentage > 20) bar.style.backgroundColor = '#ff9900';
+                else bar.style.backgroundColor = '#ff0000';
+            }
+        }
+
+        // הגנה מפני קרטועים: מתעלמים לחלוטין מעדכוני תנועה של עצמנו
+        socket.on('playerMoved', (playerInfo) => {
+            if (playerInfo.id === socket.id) return; 
+
+            if (allPlayers[playerInfo.id]) {
+                allPlayers[playerInfo.id].x = playerInfo.x;
+                allPlayers[playerInfo.id].y = playerInfo.y;
+                drawPlayer(playerInfo, false);
+            }
+        });
+
+        socket.on('bossDamaged', (data) => {
+            const boss = Object.values(allPlayers).find(p => p.isBoss);
+            if (boss) updateHealthBar(boss.id, data.bossHp);
+
+            const shooter = allPlayers[data.shooterId];
+            if (shooter) createBullet(shooter, data.dirX, data.dirY, data.weapon);
+        });
+
+        socket.on('playerDamaged', (data) => {
+            updateHealthBar(data.targetId, data.hp);
+            const shooter = allPlayers[data.shooterId];
+            if (shooter) createBullet(shooter, data.dirX, data.dirY, data.weapon);
+        });
+
+        function createBullet(shooter, dirX, dirY, weaponType) {
+            const bullet = document.createElement('div');
+            bullet.className = 'bullet';
+            if (weaponType === 'pistol') bullet.innerText = '🔫';
+            if (weaponType === 'rocket') bullet.innerText = '🚀';
+            if (weaponType === 'bomb') bullet.innerText = '💥';
+
+            bullet.style.left = shooter.x + 'px';
+            bullet.style.top = shooter.y + 'px';
+            gameArea.appendChild(bullet);
+
+            setTimeout(() => {
+                bullet.style.left = (shooter.x + dirX * 200) + 'px';
+                bullet.style.top = (shooter.y + dirY * 200) + 'px';
+            }, 50);
+
+            setTimeout(() => bullet.remove(), 450);
+        }
+
+        socket.on('gameOver', (data) => {
+            if (data.winner === 'players') {
+                statusText.innerHTML = "<span style='color:#00ffcc;'>🏆 השחקנים ניצחו את הבוס! 🏆</span>";
+            } else {
+                statusText.innerHTML = "המשחק הסתיים.";
+            }
+            gameArea.innerHTML = '';
+        });
+
+        function selectWeapon(w) {
+            selectedWeapon = w;
+            document.querySelectorAll('.weapon-box').forEach(el => el.classList.remove('selected'));
+            document.getElementById('w-' + w).classList.add('selected');
+        }
+
+        function triggerShoot(autoTarget = false) {
+            if (!localPlayer) return;
+
+            let damage = 15;
+            if (selectedWeapon === 'rocket') {
+                if (rocketCharging) return;
+                damage = 25;
+                rocketCharging = true;
+                document.getElementById('rocket-status').innerText = "טוען...";
+                setTimeout(() => {
+                    rocketCharging = false;
+                    document.getElementById('rocket-status').innerText = "מוכן";
+                }, 3000);
+            } else if (selectedWeapon === 'bomb') {
+                if (bombUsed) return;
+                damage = 50;
+                bombUsed = true;
+                document.getElementById('bomb-status').innerText = "משומש";
+                document.getElementById('w-bomb').classList.add('used');
+            }
+
+            let finalDirX = aimDir.x;
+            let finalDirY = aimDir.y;
+            let targetId = null;
+
+            if (autoTarget || (finalDirX === 0 && finalDirY === 0)) {
+                if (localPlayer.isBoss) {
+                    let closest = null;
+                    let minDist = Infinity;
+                    Object.values(allPlayers).forEach(p => {
+                        if (!p.isBoss) {
+                            let dist = Math.hypot(p.x - localPlayer.x, p.y - localPlayer.y);
+                            if (dist < minDist) {
+                                minDist = dist;
+                                closest = p;
+                            }
+                        }
+                    });
+                    if (closest) {
+                        targetId = closest.id;
+                        finalDirX = (closest.x - localPlayer.x) / (minDist || 1);
+                        finalDirY = (closest.y - localPlayer.y) / (minDist || 1);
+                    }
+                } else {
+                    let boss = Object.values(allPlayers).find(p => p.isBoss);
+                    if (boss) {
+                        targetId = boss.id;
+                        let dist = Math.hypot(boss.x - localPlayer.x, boss.y - localPlayer.y);
+                        finalDirX = (boss.x - localPlayer.x) / (dist || 1);
+                        finalDirY = (boss.y - localPlayer.y) / (dist || 1);
+                    }
+                }
+            }
+
+            socket.emit('shoot', {
+                damage: damage,
+                weapon: selectedWeapon,
+                dirX: finalDirX,
+                dirY: finalDirY,
+                targetId: targetId
+            });
+        }
+
+        const keys = {};
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            if (e.key === '1') selectWeapon('pistol');
+            if (e.key === '2') selectWeapon('rocket');
+            if (e.key === '3') selectWeapon('bomb');
+            if (e.key === 'Enter') triggerShoot(true);
+        });
+        document.addEventListener('keyup', (e) => { keys[e.key] = false; });
+
+        setInterval(() => {
+            if (!localPlayer) return;
+            let moved = false;
+            const speed = 10;
+
+            if (keys['ArrowLeft'] && localPlayer.x > 25) { localPlayer.x -= speed; moved = true; }
+            if (keys['ArrowRight'] && localPlayer.x < 425) { localPlayer.x += speed; moved = true; }
+            if (keys['ArrowUp'] && localPlayer.y > 25) { localPlayer.y -= speed; moved = true; }
+            if (keys['ArrowDown'] && localPlayer.y < 425) { localPlayer.y += speed; moved = true; }
+
+            if (moved) {
+                drawPlayer(localPlayer, true);
+                socket.emit('playerMovement', { x: localPlayer.x, y: localPlayer.y });
+            }
+
+            let ax = 0, ay = 0;
+            if (keys['w'] || keys['W']) ay -= 1;
+            if (keys['s'] || keys['S']) ay += 1;
+            if (keys['a'] || keys['A']) ax -= 1;
+            if (keys['d'] || keys['D']) ax += 1;
+
+            if (ax !== 0 || ay !== 0) {
+                aimDir = { x: ax, y: ay };
+                triggerShoot(false);
+            }
+        }, 50);
+
+        function setupJoystick(containerId, stickId, onMove, onRelease) {
+            const container = document.getElementById(containerId);
+            const stick = document.getElementById(stickId);
+            let active = false;
+
+            container.addEventListener('touchstart', (e) => { active = true; handleTouch(e); });
+            container.addEventListener('touchmove', (e) => { if (active) handleTouch(e); });
+            container.addEventListener('touchend', () => {
+                active = false;
+                stick.style.left = '30px';
+                stick.style.top = '30px';
+                if (onRelease) onRelease();
+            });
+
+            function handleTouch(e) {
+                const rect = container.getBoundingClientRect();
+                const touch = e.touches[0];
+                let x = touch.clientX - rect.left - 50;
+                let y = touch.clientY - rect.top - 50;
+                let dist = Math.hypot(x, y);
+                if (dist > 35) {
+                    x = (x / dist) * 35;
+                    y = (y / dist) * 35;
+                }
+                stick.style.left = (30 + x) + 'px';
+                stick.style.top = (30 + y) + 'px';
+                onMove(x / 35, y / 35);
+            }
+        }
+
+        setupJoystick('move-joystick', 'move-stick', (dx, dy) => {
+            if (!localPlayer) return;
+            localPlayer.x = Math.max(25, Math.min(425, localPlayer.x + dx * 10));
+            localPlayer.y = Math.max(25, Math.min(425, localPlayer.y + dy * 10));
+            drawPlayer(localPlayer, true);
+            socket.emit('playerMovement', { x: localPlayer.x, y: localPlayer.y });
+        });
+
+        let joystickMoved = false;
+        setupJoystick('aim-joystick', 'aim-stick', (dx, dy) => {
+            aimDir = { x: dx, y: dy };
+            joystickMoved = true;
+            triggerShoot(false);
+        }, () => {
+            if (!joystickMoved) triggerShoot(true);
+            joystickMoved = false;
+        });
+
+        socket.on('playerDisconnected', (id) => {
+            const el = document.getElementById('p-' + id);
+            if (el) el.remove();
+            delete allPlayers[id];
+        });
+    </script>
+</body>
+</html>

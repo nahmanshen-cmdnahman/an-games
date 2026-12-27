@@ -1,0 +1,217 @@
+
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>תרגום בקליק | Tranclick</title>
+    <link rel="icon" type="image/png" href="/logos/tranclick.png">
+<meta name="google-site-verification" content="VWDZpCPWh1L5RbnikDBU3An4sQ6tZs4AnmYf0XrKfgI" />
+    <style>
+        /* עיצוב בסיסי למראה מודרני */
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            color: white;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            width: 90%;
+            max-width: 500px;
+        }
+        h1 { text-align: center; color: #333; }
+        textarea {
+            width: 100%;
+            height: 100px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        select, button {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 16px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { background-color: #0056b3; }
+        .result-area {
+            background: #e9ecef;
+            min-height: 50px;
+            padding: 10px;
+            border-radius: 8px;
+            word-wrap: break-word;
+            color: #333;
+        }
+
+        /* --- עיצוב הצ'אט --- */
+        #chat-icon {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            background-color: #4285f4;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 60px;
+            font-size: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            z-index: 1000;
+        }
+        #chat-container {
+            display: none;
+            position: fixed;
+            bottom: 90px;
+            right: 20px;
+            width: 300px;
+            height: 400px;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 10px;
+            flex-direction: column;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            z-index: 1000;
+            direction: rtl;
+            color: #333;
+        }
+        #chat-header { background: #4285f4; color: white; padding: 10px; border-radius: 10px 10px 0 0; font-weight: bold; }
+        #chat-messages { flex: 1; padding: 10px; overflow-y: auto; font-size: 14px; }
+        #chat-input-area { display: flex; padding: 10px; border-top: 1px solid #eee; }
+        #user-input { flex: 1; padding: 5px; color: #333; }
+        #chat-input-area button { width: auto; margin-bottom: 0; margin-right: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>תרגום בקליק | Tranclick</h1>
+    
+    <select id="sourceLang">
+        <option value="auto">זיהוי אוטומטי-Automatic detection</option>
+        <option value="he">עברית</option>
+        <option value="en">אנגלית</option>
+        <option value="es">ספרדית</option>
+        <option value="fr">צרפתית</option>
+        <option value="it">איטלקית</option>
+        <option value="ru">רוסית</option>
+         <option value="ar">ערבית</option>
+    </select>
+
+    <textarea id="inputText" placeholder="הקלד טקסט לתרגום..."></textarea>
+
+    <select id="targetLang">
+        <option value="en">אנגלית</option>
+        <option value="it">איטלקית</option>
+        <option value="he" selected>עברית</option>
+        <option value="ru">רוסית</option>
+        <option value="ar">ערבית</option>
+         <option value="es">ספרדית</option>
+          <option value="fr">צרפתית</option>
+    </select>
+
+    <button onclick="translateText()">תרגם עכשיו</button>
+
+    <h3>תוצאה:</h3>
+    <div id="outputText" class="result-area">התרגום יופיע כאן...</div>
+</div>
+
+<div id="chat-icon" onclick="toggleChat()">AI</div>
+<div id="chat-container">
+    <div id="chat-header">צ'אט AI עוזר אישי</div>
+    <div id="chat-messages"></div>
+    <div id="chat-input-area">
+        <input type="text" id="user-input" placeholder="שאל אותי משהו..." onkeypress="if(event.key === 'Enter') sendChatMessage()">
+        <button onclick="sendChatMessage()">שלח</button>
+    </div>
+</div>
+
+<script>
+    async function translateText() {
+        const text = document.getElementById('inputText').value;
+        const source = document.getElementById('sourceLang').value;
+        const target = document.getElementById('targetLang').value;
+        const outputDiv = document.getElementById('outputText');
+
+        if (!text) {
+            alert("אנא הכנס טקסט לתרגום");
+            return;
+        }
+
+        outputDiv.innerText = "מתרגם...";
+
+        try {
+            const response = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&tl=${target}&dt=t&q=${encodeURI(text)}`);
+            const data = await response.json();
+            const translatedText = data[0][0][0];
+            outputDiv.style.color = "black";
+            outputDiv.style.textAlign = "right";
+            outputDiv.style.direction = "rtl";
+            outputDiv.innerText = translatedText;
+        } catch (error) {
+            outputDiv.innerText = "שגיאה בחיבור לשרת התרגום.";
+            console.error(error);
+        }
+    }
+
+    const API_KEY = "AIzaSyDBeqAHPXreh-sSWPknjnM0TQaEzgn6P9o";
+
+    function toggleChat() {
+        const chat = document.getElementById('chat-container');
+        chat.style.display = (chat.style.display === 'none' || chat.style.display === '') ? 'flex' : 'none';
+    }
+
+    async function sendChatMessage() {
+        const input = document.getElementById('user-input');
+        const messagesContainer = document.getElementById('chat-messages');
+        const message = input.value.trim();
+
+        if (!message) return;
+
+        messagesContainer.innerHTML += `<div><strong>אתה:</strong> ${message}</div>`;
+        input.value = '';
+
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: message }] }]
+                })
+            });
+
+            const data = await response.json();
+            const aiResponse = data.candidates[0].content.parts[0].text;
+
+            messagesContainer.innerHTML += `<div><strong>AI:</strong> ${aiResponse}</div>`;
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        } catch (error) {
+            messagesContainer.innerHTML += `<div style="color:red;">AI: אני לא יכול לדבר איתך כל עוד אתה לא מחובר לאינטרנט.</div>`;
+        }
+    }
+</script>
+
+</body>
+</html>

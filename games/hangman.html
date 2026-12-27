@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>משחק איש תלוי</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f8ff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        #game-container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 80%;
+            max-width: 600px;
+        }
+
+        h1 { color: #333; }
+
+        /* אזור בחירת המילה */
+        #word-setup { margin-bottom: 20px; }
+        input[type="text"] {
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            width: 60%;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover { background-color: #45a049; }
+
+        /* אזור המשחק */
+        #game-area { display: none; }
+
+        /* הציור של האיש והעמוד */
+        #hangman-svg {
+            width: 150px;
+            height: 250px;
+            margin: 20px auto;
+        }
+        .hangman-part {
+            stroke: black;
+            stroke-width: 4;
+            fill: none;
+            display: none; /* הכל מוסתר בהתחלה */
+        }
+
+        /* תצוגת המילה (הקווים הריקים) */
+        #word-display {
+            font-size: 32px;
+            letter-spacing: 10px;
+            margin: 20px 0;
+            font-weight: bold;
+        }
+        .letter-slot {
+            display: inline-block;
+            width: 30px;
+            border-bottom: 3px solid #333;
+            margin: 0 5px;
+            text-align: center;
+        }
+        /* אפקט הופעת האות */
+        .letter-slot.filled {
+            animation: popIn 0.5s ease-out;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0); opacity: 0; }
+            80% { transform: scale(1.2); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* הפח לאותיות השגויות */
+        #wrong-letters-container {
+            margin: 20px 0;
+            border: 2px dashed #e74c3c;
+            padding: 10px;
+            border-radius: 10px;
+            min-height: 50px;
+        }
+        #wrong-letters-title { color: #e74c3c; font-weight: bold; }
+        #wrong-letters {
+            font-size: 20px;
+            color: #555;
+            text-decoration: line-through;
+            letter-spacing: 5px;
+        }
+
+        /* הודעות ניצחון/הפסד */
+        #message {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 20px;
+        }
+        .win { color: #4CAF50; }
+        .lose { color: #e74c3c; }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>איש תלוי</h1>
+
+    <!-- שלב 1: בחירת מילה -->
+    <div id="word-setup">
+        <p>הכנס מילה חבויה (בעברית):</p>
+        <input type="text" id="secret-word-input" autocomplete="off">
+        <button onclick="startGame()">התחל משחק</button>
+    </div>
+
+    <!-- שלב 2: אזור המשחק -->
+    <div id="game-area">
+        
+        <!-- ציור האיש והעמוד (SVG) -->
+        <svg id="hangman-svg" viewBox="0 0 100 150">
+            <!-- 3 הפסילות הראשונות: העמוד/גרדום -->
+            <line id="pole-v" class="hangman-part" x1="80" y1="140" x2="80" y2="10"></line> <!-- 1. אנכי ארוך -->
+            <line id="pole-h" class="hangman-part" x1="80" y1="10" x2="30" y2="10"></line>  <!-- 2. אופקי קטן -->
+            <line id="rope" class="hangman-part" x1="30" y1="10" x2="30" y2="30"></line>   <!-- 3. קו חבל אנכי -->
+
+            <!-- 9 הפסילות הבאות: האיש (חלקי הגוף) -->
+            <circle id="head" class="hangman-part" cx="30" cy="45" r="15"></circle> <!-- 4. ראש -->
+            <circle id="eye-l" class="hangman-part" cx="25" cy="42" r="2" fill="black"></circle> <!-- 5. עין שמאל -->
+            <circle id="eye-r" class="hangman-part" cx="35" cy="42" r="2" fill="black"></circle> <!-- 6. עין ימין -->
+            <path id="mouth" class="hangman-part" d="M 25 52 Q 30 57 35 52" stroke="black" stroke-width="2" fill="none"></path> <!-- 7. פה -->
+            
+            <line id="body" class="hangman-part" x1="30" y1="60" x2="30" y2="100"></line> <!-- 8. גוף -->
+            
+            <line id="arm-l" class="hangman-part" x1="30" y1="70" x2="10" y2="85"></line> <!-- 9. יד שמאל -->
+            <line id="arm-r" class="hangman-part" x1="30" y1="70" x2="50" y2="85"></line> <!-- 10. יד ימין -->
+            
+            <line id="leg-l" class="hangman-part" x1="30" y1="100" x2="15" y2="125"></line> <!-- 11. רגל שמאל -->
+            <line id="leg-r" class="hangman-part" x1="30" y1="100" x2="45" y2="125"></line> <!-- 12. רגל ימין -->
+        </svg>
+
+        <!-- תצוגת המילה -->
+        <div id="word-display"></div>
+
+        <!-- פח אותיות שגויות -->
+        <div id="wrong-letters-container">
+            <div id="wrong-letters-title">אותיות שגויות:</div>
+            <div id="wrong-letters"></div>
+        </div>
+
+        <button onclick="guessFullWord()">נראה לי אני יודע את המילה</button>
+        <div id="message"></div>
+        <button id="restart-btn" style="display:none; margin-top: 15px;" onclick="location.reload()">שחק שוב</button>
+    </div>
+</div>
+
+<script>
+    let secretWord = "";
+    let guessedLetters = [];
+    let wrongLetters = [];
+
+    // סדר 12 השלבים (3 לעמוד + 9 לאיש)
+    const bodyParts = [
+        "pole-v", "pole-h", "rope",      // 3 פסילות ראשונות
+        "head", "eye-l", "eye-r", "mouth", "body", "arm-l", "arm-r", "leg-l", "leg-r" // 9 פסילות נוספות
+    ];
+
+    // התחלת המשחק
+    function startGame() {
+        secretWord = document.getElementById('secret-word-input').value.trim().toLowerCase();
+        
+        if (secretWord === "" || !/^[א-ת]+$/.test(secretWord)) {
+            alert("אנא הכנס מילה תקינה בעברית.");
+            return;
+        }
+
+        document.getElementById('word-setup').style.display = 'none';
+        document.getElementById('game-area').style.display = 'block';
+        
+        displayWord();
+        
+        // האזנה למקלדת
+        document.addEventListener('keydown', handleKeyPress);
+    }
+
+    // הצגת המילה עם הקווים התחתונים
+    function displayWord() {
+        const wordDisplayHTML = secretWord.split('').map(letter => {
+            if (guessedLetters.includes(letter)) {
+                return `<span class="letter-slot filled">${letter}</span>`;
+            } else {
+                return `<span class="letter-slot">_</span>`;
+            }
+        }).join('');
+        
+        document.getElementById('word-display').innerHTML = wordDisplayHTML;
+
+        // בדיקת ניצחון
+        if (!wordDisplayHTML.includes('_')) {
+            endGame(true);
+        }
+    }
+
+    // קליטת לחיצה במקלדת
+    function handleKeyPress(event) {
+        if (document.getElementById('restart-btn').style.display !== 'none') return;
+
+        const letter = event.key.toLowerCase();
+
+        if (/^[א-ת]$/.test(letter) && !guessedLetters.includes(letter) && !wrongLetters.includes(letter)) {
+            if (secretWord.includes(letter)) {
+                guessedLetters.push(letter);
+                displayWord();
+            } else {
+                wrongLetters.push(letter);
+                updateWrongLetters();
+                showNextPart();
+            }
+        }
+    }
+
+    // עדכון הפח לאותיות השגויות
+    function updateWrongLetters() {
+        document.getElementById('wrong-letters').innerText = wrongLetters.join(', ');
+    }
+
+    // הצגת החלק הבא (מתוך 12)
+    function showNextPart() {
+        const mistakes = wrongLetters.length;
+        if (mistakes <= bodyParts.length) {
+            const partId = bodyParts[mistakes - 1];
+            document.getElementById(partId).style.display = 'inline';
+        }
+
+        // בדיקת הפסד ב-12 פסילות
+        if (mistakes === bodyParts.length) {
+            endGame(false);
+        }
+    }
+
+    // ניחוש המילה המלאה
+    function guessFullWord() {
+        const guess = prompt("מה לדעתך המילה המלאה?");
+        if (guess === null) return;
+
+        if (guess.trim().toLowerCase() === secretWord) {
+            guessedLetters = secretWord.split('');
+            displayWord();
+            endGame(true);
+        } else {
+            alert("לא נכון! נוספה לך פסילה.");
+            wrongLetters.push("?"); 
+            updateWrongLetters();
+            showNextPart();
+        }
+    }
+
+    // סיום משחק
+    function endGame(isWin) {
+        document.removeEventListener('keydown', handleKeyPress);
+        const messageEl = document.getElementById('message');
+        const restartBtn = document.getElementById('restart-btn');
+
+        if (isWin) {
+            messageEl.innerText = "כל הכבוד! ניצחת! 🎉";
+            messageEl.className = "win";
+        } else {
+            messageEl.innerText = `הפסדת... המילה הייתה: ${secretWord}`;
+            messageEl.className = "lose";
+        }
+        
+        restartBtn.style.display = 'inline-block';
+    }
+</script>
+
+</body>
+</html>

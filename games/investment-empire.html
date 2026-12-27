@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>אן משחקים - אימפריית ההשקעות 3D</title>
+    <!-- טעינת Three.js ו-Tailwind CSS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Rubik', sans-serif;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1a202c;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* אפקט קפיצה לכסף */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.25); color: #4ade80; }
+            100% { transform: scale(1); }
+        }
+        .money-pop {
+            animation: pop 0.3s ease-out;
+        }
+        /* ג'ויסטיק וירטואלי למגע/עכבר */
+        #joystick-zone {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            touch-action: none;
+        }
+        #joystick-knob {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+            pointer-events: none;
+            transition: transform 0.05s linear;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- קנבס תלת מימד -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- ממשק משתמש עליון (HUD) -->
+    <div class="fixed top-0 left-0 right-0 p-4 flex justify-between items-start pointer-events-none z-10">
+        <!-- לוגו האתר -->
+        <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700 px-4 py-2 rounded-2xl shadow-xl flex items-center gap-3 pointer-events-auto">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-300 flex items-center justify-center text-slate-900 font-black text-xl shadow-inner">
+                אן
+            </div>
+            <div>
+                <h1 class="text-white font-extrabold text-lg leading-tight">אן משחקים</h1>
+                <p class="text-amber-400 text-xs font-semibold">אימפריית ההשקעות 3D</p>
+            </div>
+        </div>
+
+        <!-- תצוגת כסף ומשימה נוכחית -->
+        <div class="flex flex-col items-end gap-2">
+            <div class="bg-slate-900/90 backdrop-blur-md border-2 border-emerald-500/50 px-5 py-2.5 rounded-2xl shadow-xl flex items-center gap-2">
+                <span class="text-2xl">💵</span>
+                <span id="money-display" class="text-emerald-400 font-black text-2xl tracking-wider">100$</span>
+            </div>
+            <div id="mission-box" class="bg-slate-900/80 backdrop-blur-md border border-slate-700 px-4 py-2 rounded-xl text-white text-sm font-medium shadow-lg max-w-xs text-right">
+                🎯 משימה: עמוד על הריבוע הירוק והשקע 100$ לבניית בית החרושת!
+            </div>
+        </div>
+    </div>
+
+    <!-- הודעות קופצות במשחק (במקום alert) -->
+    <div id="toast-container" class="fixed top-24 left-1/2 transform -translate-x-1/2 z-30 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- בקרי תנועה וזווית מצלמה -->
+    <div class="fixed bottom-4 right-4 bg-slate-900/75 backdrop-blur-sm text-slate-300 text-xs px-3 py-2 rounded-xl border border-slate-700/50 pointer-events-none hidden sm:block z-10">
+        <div>⌨️ תנועה: <b>חיצים</b> או <b>WASD</b></div>
+        <div>🖱️ סיבוב מצלמה: <b>גרור עם העכבר</b></div>
+    </div>
+
+    <!-- ג'ויסטיק למובייל ולעכבר -->
+    <div id="joystick-zone" title="גרור לתנועה">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <!-- כפתור פתיחת חלון השקעה (מופיע כשעומדים על פד השקעה) -->
+    <div id="invest-prompt" class="fixed bottom-24 left-1/2 transform -translate-x-1/2 z-20 hidden">
+        <button id="invest-btn" class="bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-black text-lg px-8 py-4 rounded-2xl shadow-[0_0_25px_rgba(16,185,129,0.6)] border-2 border-white/30 transform transition active:scale-95 flex items-center gap-3 cursor-pointer">
+            <span id="invest-btn-text">השקע 100$</span>
+            <span class="text-2xl">🚀</span>
+        </button>
+    </div>
+
+    <script>
+        /**
+         * אן משחקים - אימפריית ההשקעות 3D
+         * משחק Arcade Idle בתלת מימד מלא הנבנה בקובץ אחד.
+         */
+
+        // --- מערכת סאונד בסיסית (Web Audio API ללא קבצים חיצוניים) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+            if (type === 'coin') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.exponentialRampToValueAtTime(1760, now + 0.12);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } else if (type === 'build') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(660, now + 0.25);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } else if (type === 'pickup') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(580, now + 0.08);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+        }
+
+        // --- ניהול מצב המשחק (Game State) ---
+        const state = {
+            money: 100,
+            factoryBuilt: false,
+            woodWorkerHired: false,
+            salesWorkerHired: false,
+            cafeBuilt: false,
+            cafeWorkerHired: false,
+            
+            // מלאי תחנות
+            woodStock: 0,
+            maxWoodStock: 6,
+            machineInput: 0,
+            machineProgress: 0,
+            productStock: 0,
+            maxProductStock: 6,
+            cashPile: 0,
+
+            // בית קפה
+            coffeeBeansStock: 0,
+            coffeeMachineProgress: 0,
+            coffeeCupsStock: 0,
+            cafeCashPile: 0,
+
+            // השקעות זמינות כרגע
+            activePad: null
+        };
+
+        // --- הגדרות סצנת Three.js ---
+        const canvas = document.getElementById('game-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // שמיים כחולים בהירים
+        scene.fog = new THREE.FogExp2(0x87CEEB, 0.012);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // תאורה
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff5e6, 0.85);
+        dirLight.position.set(25, 45, 25);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 120;
+        const d = 35;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // --- יצירת קרקע וסביבה ---
+        const groundGeo = new THREE.PlaneGeometry(140, 140);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.8 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // שבילי הליכה דקורטיביים
+        function createFloorPad(x, z, w, d, color) {
+            const geo = new THREE.BoxGeometry(w, 0.1, d);
+            const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, 0.05, z);
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+            return mesh;
+        }
+
+        // רצפת בית החרושת העתידית
+        createFloorPad(0, 0, 22, 18, 0x334155);
+        // רצפת בית הקפה העתידית
+        createFloorPad(26, 0, 20, 18, 0x78350f);
+
+        // --- פונקציית עזר ליצירת טקסט מרחף מעל תחנות ---
+        function createLabelSprite(text, bgColor = 'rgba(15, 23, 42, 0.85)') {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+
+            // רקע מעוגל
+            ctx.fillStyle = bgColor;
+            ctx.beginPath();
+            ctx.roundRect(10, 10, 492, 108, 24);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // טקסט
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 42px Rubik, Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 256, 66);
+
+            const tex = new THREE.CanvasTexture(c);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(6, 1.5, 1);
+            return sprite;
+        }
+
+        // --- יצירת דמות (שחקן, עובד או לקוח) ---
+        function createCharacter(shirtColor, pantsColor, hatColor = null) {
+            const group = new THREE.Group();
+
+            // גוף
+            const bodyGeo = new THREE.BoxGeometry(0.9, 1.1, 0.5);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: shirtColor });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 1.25;
+            body.castShadow = true;
+            group.add(body);
+
+            // ראש
+            const headGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xffdbac });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.y = 2.25;
+            head.castShadow = true;
+            group.add(head);
+
+            // כובע (אופציונלי לעובדים)
+            if (hatColor) {
+                const hatGeo = new THREE.BoxGeometry(0.85, 0.25, 0.85);
+                const hatMat = new THREE.MeshStandardMaterial({ color: hatColor });
+                const hat = new THREE.Mesh(hatGeo, hatMat);
+                hat.position.y = 2.7;
+                group.add(hat);
+            }
+
+            // רגליים
+            const legGeo = new THREE.BoxGeometry(0.35, 0.7, 0.4);
+            const legMat = new THREE.MeshStandardMaterial({ color: pantsColor });
+            const leftLeg = new THREE.Mesh(legGeo, legMat);
+            leftLeg.position.set(-0.22, 0.35, 0);
+            leftLeg.castShadow = true;
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(legGeo, legMat);
+            rightLeg.position.set(0.22, 0.35, 0);
+            rightLeg.castShadow = true;
+            group.add(rightLeg);
+
+            // ידיים (מחזיקות חפצים)
+            const armGeo = new THREE.BoxGeometry(0.28, 0.8, 0.28);
+            const armMat = new THREE.MeshStandardMaterial({ color: shirtColor });
+            const leftArm = new THREE.Mesh(armGeo, armMat);
+            leftArm.position.set(-0.62, 1.3, 0.2);
+            leftArm.rotation.x = -Math.PI / 4;
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(armGeo, armMat);
+            rightArm.position.set(0.62, 1.3, 0.2);
+            rightArm.rotation.x = -Math.PI / 4;
+            group.add(rightArm);
+
+            // קבוצת פריטים שהדמות סוחבת בידיים
+            const carryGroup = new THREE.Group();
+            carryGroup.position.set(0, 1.4, 0.75);
+            group.add(carryGroup);
+
+            return {
+                mesh: group,
+                leftLeg,
+                rightLeg,
+                carryGroup,
+                carryingType: null, // 'wood', 'product', 'beans', 'coffee'
+                carryCount: 0,
+                maxCarry: 3
+            };
+        }
+
+        // יצירת השחקן הראשי
+        const player = createCharacter(0x2563eb, 0x1e293b);
+        player.mesh.position.set(0, 0, 11);
+        scene.add(player.mesh);
+
+        // --- פונקציית עזר לעדכון ויזואלי של חפצים שהדמות סוחבת ---
+        function updateCharacterCarryVisuals(charObj) {
+            while (charObj.carryGroup.children.length > 0) {
+                charObj.carryGroup.remove(charObj.carryGroup.children[0]);
+            }
+            for (let i = 0; i < charObj.carryCount; i++) {
+                let itemMesh;
+                if (charObj.carryingType === 'wood') {
+                    itemMesh = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.18, 0.18, 0.9, 8),
+                        new THREE.MeshStandardMaterial({ color: 0x854d0e })
+                    );
+                    itemMesh.rotation.z = Math.PI / 2;
+                } else if (charObj.carryingType === 'product') {
+                    itemMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.6, 0.35, 0.6),
+                        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+                    );
+                } else if (charObj.carryingType === 'beans') {
+                    itemMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.55, 0.35, 0.45),
+                        new THREE.MeshStandardMaterial({ color: 0x451a03 })
+                    );
+                } else if (charObj.carryingType === 'coffee') {
+                    itemMesh = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.22, 0.16, 0.45, 12),
+                        new THREE.MeshStandardMaterial({ color: 0xffffff })
+                    );
+                }
+                if (itemMesh) {
+                    itemMesh.position.y = i * 0.38;
+                    itemMesh.castShadow = true;
+                    charObj.carryGroup.add(itemMesh);
+                }
+            }
+        }
+
+        // --- מערכת פדים להשקעה (Investment Pads) ---
+        const investmentPads = [];
+
+        function createInvestmentPad(id, x, z, cost, title, onUnlock) {
+            const group = new THREE.Group();
+            group.position.set(x, 0.12, z);
+
+            // מסגרת זוהרת
+            const ringGeo = new THREE.RingGeometry(1.4, 1.75, 32);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.rotation.x = -Math.PI / 2;
+            group.add(ring);
+
+            // מילוי פנימי
+            const innerGeo = new THREE.CircleGeometry(1.4, 32);
+            const innerMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.25 });
+            const inner = new THREE.Mesh(innerGeo, innerMat);
+            inner.rotation.x = -Math.PI / 2;
+            inner.position.y = 0.01;
+            group.add(inner);
+
+            // שלט מעל הפד
+            const sprite = createLabelSprite(`${title} (${cost}$)`, 'rgba(6, 95, 70, 0.9)');
+            sprite.position.set(0, 2.5, 0);
+            group.add(sprite);
+
+            scene.add(group);
+
+            const pad = {
+                id, x, z, cost, title, group, ring, onUnlock, unlocked: false
+            };
+            investmentPads.push(pad);
+            return pad;
+        }
+
+        // --- קבוצות מבנים (מפעל ובית קפה) ---
+        const factoryGroup = new THREE.Group();
+        factoryGroup.visible = false;
+        scene.add(factoryGroup);
+
+        const cafeGroup = new THREE.Group();
+        cafeGroup.visible = false;
+        scene.add(cafeGroup);
+
+        // משתני ויזואליה למלאים
+        const woodMeshes = [];
+        const productMeshes = [];
+        const cashMeshes = [];
+        const beansMeshes = [];
+        const coffeeMeshes = [];
+        const cafeCashMeshes = [];
+
+        let machineProgressBar, coffeeProgressBar;
+
+        // --- בניית מבני המפעל (מתגלה אחרי השקעה ראשונה) ---
+        function setupFactoryVisuals() {
+            // 1. דוכן עצים (שמאל למטה במפעל: x=-7, z=4)
+            const woodStand = new THREE.Mesh(
+                new THREE.BoxGeometry(3.5, 0.8, 3.5),
+                new THREE.MeshStandardMaterial({ color: 0x92400e })
+            );
+            woodStand.position.set(-7, 0.4, 4);
+            woodStand.castShadow = true;
+            woodStand.receiveShadow = true;
+            factoryGroup.add(woodStand);
+
+            const woodLabel = createLabelSprite('🪵 מחסן עצים');
+            woodLabel.position.set(-7, 3.2, 4);
+            factoryGroup.add(woodLabel);
+
+            // 2. מכונת ייצור רהיטים (מרכז המפעל: x=0, z=-3)
+            const machineBody = new THREE.Mesh(
+                new THREE.BoxGeometry(4.5, 2.8, 3.5),
+                new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.4 })
+            );
+            machineBody.position.set(0, 1.4, -3);
+            machineBody.castShadow = true;
+            factoryGroup.add(machineBody);
+
+            // ארובה למכונה
+            const chimney = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.4, 0.5, 2, 12),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b })
+            );
+            chimney.position.set(1.2, 3.5, -3);
+            factoryGroup.add(chimney);
+
+            // פס התקדמות מעל המכונה
+            const barBg = new THREE.Mesh(
+                new THREE.BoxGeometry(3.2, 0.35, 0.2),
+                new THREE.MeshBasicMaterial({ color: 0x0f172a })
+            );
+            barBg.position.set(0, 3.3, -1.2);
+            factoryGroup.add(barBg);
+
+            machineProgressBar = new THREE.Mesh(
+                new THREE.BoxGeometry(3.0, 0.25, 0.25),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            machineProgressBar.position.set(0, 3.3, -1.2);
+            machineProgressBar.scale.x = 0.01;
+            factoryGroup.add(machineProgressBar);
+
+            const machineLabel = createLabelSprite('⚙️ מכונת ייצור');
+            machineLabel.position.set(0, 4.6, -3);
+            factoryGroup.add(machineLabel);
+
+            // אזור הכנסת עצים למכונה (x=-3.2, z=-1)
+            const inputZone = createFloorPad(-3.2, -1, 2.5, 2.5, 0xd97706);
+            factoryGroup.add(inputZone);
+
+            // 3. דוכן מוצרים מוכנים ומכירה (ימין למטה: x=7, z=4)
+            const sellCounter = new THREE.Mesh(
+                new THREE.BoxGeometry(3.5, 1.1, 3.5),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+            );
+            sellCounter.position.set(7, 0.55, 4);
+            sellCounter.castShadow = true;
+            factoryGroup.add(sellCounter);
+
+            const sellLabel = createLabelSprite('📦 דוכן מכירה (20$)');
+            sellLabel.position.set(7, 3.4, 4);
+            factoryGroup.add(sellLabel);
+
+            // 4. עמדת איסוף כסף (x=7, z=0)
+            const cashPad = createFloorPad(7, 0, 2.6, 2.6, 0x16a34a);
+            factoryGroup.add(cashPad);
+        }
+
+        // --- בניית מבני בית הקפה (מתגלה בהמשך) ---
+        function setupCafeVisuals() {
+            // קירות דקורטיביים לבית הקפה
+            const wallBack = new THREE.Mesh(
+                new THREE.BoxGeometry(19, 4, 0.6),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+            );
+            wallBack.position.set(26, 2, -8.5);
+            wallBack.castShadow = true;
+            cafeGroup.add(wallBack);
+
+            const cafeTitle = createLabelSprite('☕ בית הקפה של אן', 'rgba(120, 53, 15, 0.95)');
+            cafeTitle.position.set(26, 5.2, -8.5);
+            cafeTitle.scale.set(8, 2, 1);
+            cafeGroup.add(cafeTitle);
+
+            // 1. מחסן פולי קפה (x=19, z=4)
+            const beanStand = new THREE.Mesh(
+                new THREE.BoxGeometry(3.2, 0.8, 3.2),
+                new THREE.MeshStandardMaterial({ color: 0x451a03 })
+            );
+            beanStand.position.set(19, 0.4, 4);
+            beanStand.castShadow = true;
+            cafeGroup.add(beanStand);
+
+            const beanLabel = createLabelSprite('🫘 פולי קפה');
+            beanLabel.position.set(19, 3.0, 4);
+            cafeGroup.add(beanLabel);
+
+            // 2. מכונת אספרסו ענקית (x=26, z=-3)
+            const espressoMachine = new THREE.Mesh(
+                new THREE.BoxGeometry(4, 2.6, 3),
+                new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.5, roughness: 0.3 })
+            );
+            espressoMachine.position.set(26, 1.3, -3);
+            espressoMachine.castShadow = true;
+            cafeGroup.add(espressoMachine);
+
+            coffeeProgressBar = new THREE.Mesh(
+                new THREE.BoxGeometry(3.0, 0.25, 0.25),
+                new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+            );
+            coffeeProgressBar.position.set(26, 3.1, -1.3);
+            coffeeProgressBar.scale.x = 0.01;
+            cafeGroup.add(coffeeProgressBar);
+
+            const espressoLabel = createLabelSprite('☕ מכונת קפה');
+            espressoLabel.position.set(26, 4.3, -3);
+            cafeGroup.add(espressoLabel);
+
+            // 3. דלפק הגשת קפה (x=33, z=4)
+            const coffeeCounter = new THREE.Mesh(
+                new THREE.BoxGeometry(3.5, 1.1, 3.5),
+                new THREE.MeshStandardMaterial({ color: 0xd97706 })
+            );
+            coffeeCounter.position.set(33, 0.55, 4);
+            coffeeCounter.castShadow = true;
+            cafeGroup.add(coffeeCounter);
+
+            const coffeeSellLabel = createLabelSprite('🥤 מכירת קפה (50$)');
+            coffeeSellLabel.position.set(33, 3.4, 4);
+            cafeGroup.add(coffeeSellLabel);
+
+            // 4. קופת בית הקפה (x=33, z=0)
+            const cafeCashPad = createFloorPad(33, 0, 2.6, 2.6, 0x16a34a);
+            cafeGroup.add(cafeCashPad);
+        }
+
+        setupFactoryVisuals();
+        setupCafeVisuals();
+
+        // --- פדי ההשקעה במשחק ---
+        // פד 1: פתיחת בית החרושת (100$)
+        createInvestmentPad('build_factory', 0, 4, 100, '🏭 פתח בית חרושת', () => {
+            state.factoryBuilt = true;
+            factoryGroup.visible = true;
+            state.woodStock = 4;
+            updateMission('העבר עצים מהמחסן למכונה, ואז קח את המוצר לדוכן המכירה!');
+            showToast('🎉 בית החרושת נבנה! התחל לעבוד ולייצר מוצרים!');
+
+            // פתיחת הפד הבא: שכירת פקיד/עובד עצים (80$)
+            createInvestmentPad('hire_wood_worker', -7, -2, 80, '👷 שכר עובד ייצור', () => {
+                state.woodWorkerHired = true;
+                spawnWorker('wood');
+                updateMission('מצוין! כעת שכור פקיד מכירות או חסוך לבית הקפה!');
+                showToast('👷 עובד הייצור הצטרף לצוות!');
+            });
+
+            // פתיחת הפד הבא: שכירת פקיד מכירות (120$)
+            createInvestmentPad('hire_sales_worker', 3.5, 4, 120, '🤵 שכר פקיד מכירות', () => {
+                state.salesWorkerHired = true;
+                spawnWorker('sales');
+                showToast('🤵 פקיד המכירות מעביר מוצרים לדוכן!');
+            });
+
+            // פתיחת הפד הבא: הקמת בית קפה (300$)
+            createInvestmentPad('build_cafe', 15, 0, 300, '☕ הקם בית קפה', () => {
+                state.cafeBuilt = true;
+                cafeGroup.visible = true;
+                state.coffeeBeansStock = 4;
+                updateMission('אימפריה! תפעל את בית הקפה או שכור בריסטה אוטומטי!');
+                showToast('☕ בית הקפה נפתח! כל כוס נמכרת ב-50$!');
+
+                // פד לשכירת בריסטה לבית הקפה (250$)
+                createInvestmentPad('hire_cafe_worker', 26, 4, 250, '🧑‍🍳 שכר בריסטה', () => {
+                    state.cafeWorkerHired = true;
+                    spawnWorker('cafe');
+                    updateMission('🏆 כל הכבוד! בנית אימפריה אוטומטית מלאה!');
+                    showToast('🏆 הבריסטה עובד! העסקים שלך רצים לבד!');
+                });
+            });
+        });
+
+        // --- מערכת עובדים אוטומטיים (AI Workers) ---
+        const workers = [];
+
+        function spawnWorker(role) {
+            let color = 0xeab308; // צהוב לעובד ייצור
+            let hat = 0xca8a04;
+            let startX = -5, startZ = 0;
+
+            if (role === 'sales') {
+                color = 0x06b6d4; // תכלת לפקיד מכירות
+                hat = 0x0891b2;
+                startX = 3; startZ = 0;
+            } else if (role === 'cafe') {
+                color = 0xec4899; // ורוד/אדום לבריסטה
+                hat = 0xbe185d;
+                startX = 24; startZ = 0;
+            }
+
+            const charObj = createCharacter(color, 0x0f172a, hat);
+            charObj.mesh.position.set(startX, 0, startZ);
+            scene.add(charObj.mesh);
+
+            workers.push({
+                role,
+                char: charObj,
+                speed: 5.5
+            });
+        }
+
+        // --- מערכת לקוחות (Customers) ---
+        const customers = [];
+        let customerSpawnTimer = 0;
+
+        function spawnCustomer(targetType) {
+            const colors = [0xef4444, 0x8b5cf6, 0x10b981, 0xf97316, 0xec4899];
+            const randColor = colors[Math.floor(Math.random() * colors.length)];
+            const charObj = createCharacter(randColor, 0x334155);
+
+            if (targetType === 'factory') {
+                charObj.mesh.position.set(7, 0, 16);
+                customers.push({
+                    char: charObj,
+                    type: 'factory',
+                    targetX: 7,
+                    targetZ: 6.2,
+                    leaving: false,
+                    bought: false
+                });
+            } else if (targetType === 'cafe') {
+                charObj.mesh.position.set(33, 0, 16);
+                customers.push({
+                    char: charObj,
+                    type: 'cafe',
+                    targetX: 33,
+                    targetZ: 6.2,
+                    leaving: false,
+                    bought: false
+                });
+            }
+            scene.add(charObj.mesh);
+        }
+
+        // --- עדכון תצוגת מלאים תלת-מימדית על הדוכנים ---
+        function syncStackVisuals(list, count, parentGroup, baseX, baseY, baseZ, type) {
+            while (list.length < count) {
+                let mesh;
+                if (type === 'wood') {
+                    mesh = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8),
+                        new THREE.MeshStandardMaterial({ color: 0x854d0e })
+                    );
+                    mesh.rotation.z = Math.PI / 2;
+                } else if (type === 'product') {
+                    mesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.8, 0.45, 0.8),
+                        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+                    );
+                } else if (type === 'cash') {
+                    mesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.7, 0.2, 0.4),
+                        new THREE.MeshStandardMaterial({ color: 0x22c55e })
+                    );
+                } else if (type === 'beans') {
+                    mesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.7, 0.45, 0.6),
+                        new THREE.MeshStandardMaterial({ color: 0x451a03 })
+                    );
+                } else if (type === 'coffee') {
+                    mesh = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.25, 0.18, 0.5, 12),
+                        new THREE.MeshStandardMaterial({ color: 0xffffff })
+                    );
+                }
+                mesh.castShadow = true;
+                parentGroup.add(mesh);
+                list.push(mesh);
+            }
+            while (list.length > count) {
+                const m = list.pop();
+                parentGroup.remove(m);
+            }
+            for (let i = 0; i < list.length; i++) {
+                const col = i % 2;
+                const row = Math.floor(i / 2);
+                list[i].position.set(
+                    baseX + (col === 0 ? -0.5 : 0.5),
+                    baseY + row * 0.45,
+                    baseZ
+                );
+            }
+        }
+
+        // --- ממשק משתמש ועדכונים ---
+        const moneyEl = document.getElementById('money-display');
+        const missionEl = document.getElementById('mission-box');
+        const investPrompt = document.getElementById('invest-prompt');
+        const investBtn = document.getElementById('invest-btn');
+        const investBtnText = document.getElementById('invest-btn-text');
+
+        function addMoney(amount) {
+            state.money += amount;
+            moneyEl.textContent = `${state.money}$`;
+            moneyEl.classList.remove('money-pop');
+            void moneyEl.offsetWidth;
+            moneyEl.classList.add('money-pop');
+            playSound('coin');
+        }
+
+        function updateMission(text) {
+            missionEl.textContent = `🎯 משימה: ${text}`;
+        }
+
+        function showToast(msg) {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = 'bg-slate-900/95 text-white font-bold px-5 py-3 rounded-2xl shadow-2xl border border-amber-400/50 text-sm sm:text-base transition-all duration-300 transform translate-y-0 opacity-100';
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-15px)';
+                setTimeout(() => el.remove(), 300);
+            }, 3200);
+        }
+
+        investBtn.addEventListener('click', () => {
+            if (state.activePad && !state.activePad.unlocked) {
+                const pad = state.activePad;
+                if (state.money >= pad.cost) {
+                    state.money -= pad.cost;
+                    moneyEl.textContent = `${state.money}$`;
+                    pad.unlocked = true;
+                    scene.remove(pad.group);
+                    investPrompt.classList.add('hidden');
+                    playSound('build');
+                    pad.onUnlock();
+                    state.activePad = null;
+                } else {
+                    showToast(`❌ חסר לך כסף! צריך ${pad.cost}$`);
+                }
+            }
+        });
+
+        // --- שליטה בשחקן (מקלדת + ג'ויסטיק + מצלמה) ---
+        const keys = {};
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            // הפעלת השקעה גם עם מקש רווח או Enter
+            if ((e.code === 'Space' || e.code === 'Enter') && state.activePad) {
+                investBtn.click();
+            }
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        // ג'ויסטיק מגע / עכבר
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyActive = false;
+        let joyVector = { x: 0, z: 0 };
+
+        function handleJoystickMove(clientX, clientY) {
+            const rect = joyZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const maxDist = 38;
+
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > maxDist) {
+                dx = (dx / dist) * maxDist;
+                dy = (dy / dist) * maxDist;
+            }
+
+            joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joyVector.x = dx / maxDist;
+            joyVector.z = dy / maxDist;
+        }
+
+        joyZone.addEventListener('pointerdown', e => {
+            joyActive = true;
+            joyZone.setPointerCapture(e.pointerId);
+            handleJoystickMove(e.clientX, e.clientY);
+        });
+        joyZone.addEventListener('pointermove', e => {
+            if (joyActive) handleJoystickMove(e.clientX, e.clientY);
+        });
+        const resetJoystick = () => {
+            joyActive = false;
+            joyKnob.style.transform = `translate(0px, 0px)`;
+            joyVector = { x: 0, z: 0 };
+        };
+        joyZone.addEventListener('pointerup', resetJoystick);
+        joyZone.addEventListener('pointercancel', resetJoystick);
+
+        // סיבוב מצלמה עם גרירת עכבר על המסך
+        let cameraAngle = 0;
+        let isDraggingCamera = false;
+        let prevMouseX = 0;
+
+        canvas.addEventListener('mousedown', e => {
+            isDraggingCamera = true;
+            prevMouseX = e.clientX;
+        });
+        window.addEventListener('mouseup', () => isDraggingCamera = false);
+        window.addEventListener('mousemove', e => {
+            if (isDraggingCamera) {
+                const deltaX = e.clientX - prevMouseX;
+                cameraAngle -= deltaX * 0.006;
+                prevMouseX = e.clientX;
+            }
+        });
+
+        // --- לוגיקת אינטראקציות של דמות עם תחנות ---
+        function processCharacterInteractions(charObj, isPlayer) {
+            const pos = charObj.mesh.position;
+
+            // --- תחנות בית החרושת ---
+            if (state.factoryBuilt) {
+                // 1. איסוף עצים מהמחסן (-7, 4)
+                if (pos.distanceTo(new THREE.Vector3(-7, 0, 4)) < 2.6) {
+                    if (state.woodStock > 0 && charObj.carryCount < charObj.maxCarry && (!charObj.carryingType || charObj.carryingType === 'wood')) {
+                        state.woodStock--;
+                        charObj.carryingType = 'wood';
+                        charObj.carryCount++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 2. הכנסת עצים למכונת הייצור (-3.2, -1)
+                if (pos.distanceTo(new THREE.Vector3(-3.2, 0, -1)) < 2.4) {
+                    if (charObj.carryingType === 'wood' && charObj.carryCount > 0 && state.machineInput < 5) {
+                        charObj.carryCount--;
+                        if (charObj.carryCount === 0) charObj.carryingType = null;
+                        state.machineInput++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 3. איסוף מוצרים מוכנים מהמכונה (3.2, -1)
+                if (pos.distanceTo(new THREE.Vector3(3.2, 0, -1)) < 2.5) {
+                    if (state.productStock > 0 && charObj.carryCount < charObj.maxCarry && (!charObj.carryingType || charObj.carryingType === 'product')) {
+                        state.productStock--;
+                        charObj.carryingType = 'product';
+                        charObj.carryCount++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 4. הנחת מוצרים בדוכן המכירה (7, 4)
+                if (pos.distanceTo(new THREE.Vector3(7, 0, 4)) < 2.6) {
+                    if (charObj.carryingType === 'product' && charObj.carryCount > 0 && state.maxProductStock > counterProducts) {
+                        charObj.carryCount--;
+                        if (charObj.carryCount === 0) charObj.carryingType = null;
+                        counterProducts++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 5. איסוף כסף מעמדת התשלום של המפעל (7, 0) - רק השחקן אוסף!
+                if (isPlayer && pos.distanceTo(new THREE.Vector3(7, 0, 0)) < 2.2) {
+                    if (state.cashPile > 0) {
+                        const earned = state.cashPile * 20;
+                        state.cashPile = 0;
+                        addMoney(earned);
+                    }
+                }
+            }
+
+            // --- תחנות בית הקפה ---
+            if (state.cafeBuilt) {
+                // 1. איסוף פולי קפה (19, 4)
+                if (pos.distanceTo(new THREE.Vector3(19, 0, 4)) < 2.6) {
+                    if (state.coffeeBeansStock > 0 && charObj.carryCount < charObj.maxCarry && (!charObj.carryingType || charObj.carryingType === 'beans')) {
+                        state.coffeeBeansStock--;
+                        charObj.carryingType = 'beans';
+                        charObj.carryCount++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 2. הכנסת פולים למכונת אספרסו (23, -1)
+                if (pos.distanceTo(new THREE.Vector3(23, 0, -1)) < 2.4) {
+                    if (charObj.carryingType === 'beans' && charObj.carryCount > 0 && coffeeMachineInput < 5) {
+                        charObj.carryCount--;
+                        if (charObj.carryCount === 0) charObj.carryingType = null;
+                        coffeeMachineInput++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 3. איסוף כוסות קפה מוכנות מהמכונה (29, -1)
+                if (pos.distanceTo(new THREE.Vector3(29, 0, -1)) < 2.5) {
+                    if (state.coffeeCupsStock > 0 && charObj.carryCount < charObj.maxCarry && (!charObj.carryingType || charObj.carryingType === 'coffee')) {
+                        state.coffeeCupsStock--;
+                        charObj.carryingType = 'coffee';
+                        charObj.carryCount++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 4. הנחת קפה בדלפק המכירה (33, 4)
+                if (pos.distanceTo(new THREE.Vector3(33, 0, 4)) < 2.6) {
+                    if (charObj.carryingType === 'coffee' && charObj.carryCount > 0 && counterCoffee < 6) {
+                        charObj.carryCount--;
+                        if (charObj.carryCount === 0) charObj.carryingType = null;
+                        counterCoffee++;
+                        updateCharacterCarryVisuals(charObj);
+                        if (isPlayer) playSound('pickup');
+                    }
+                }
+
+                // 5. איסוף כסף מבית הקפה (33, 0)
+                if (isPlayer && pos.distanceTo(new THREE.Vector3(33, 0, 0)) < 2.2) {
+                    if (state.cafeCashPile > 0) {
+                        const earned = state.cafeCashPile * 50;
+                        state.cafeCashPile = 0;
+                        addMoney(earned);
+                    }
+                }
+            }
+        }
+
+        // משתני עזר נוספים לתחנות
+        let counterProducts = 0;
+        let coffeeMachineInput = 0;
+        let counterCoffee = 0;
+        let resourceRegenTimer = 0;
+
+        // יצירת אזור איסוף מוצרים מוכנים במפעל ובבית הקפה
+        const factoryOutPad = createFloorPad(3.2, -1, 2.4, 2.4, 0x0ea5e9);
+        factoryGroup.add(factoryOutPad);
+
+        const cafeInPad = createFloorPad(23, -1, 2.4, 2.4, 0x78350f);
+        cafeGroup.add(cafeInPad);
+        const cafeOutPad = createFloorPad(29, -1, 2.4, 2.4, 0xfacc15);
+        cafeGroup.add(cafeOutPad);
+
+        // רשימות ויזואליה נוספות
+        const machineOutMeshes = [];
+        const cafeOutMeshes = [];
+
+        // --- לולאת המשחק הראשית (Animation & Logic Loop) ---
+        const clock = new THREE.Clock();
+
+        function moveCharacterTowards(charObj, tx, tz, speed, dt) {
+            const pos = charObj.mesh.position;
+            const dx = tx - pos.x;
+            const dz = tz - pos.z;
+            const dist = Math.hypot(dx, dz);
+
+            if (dist > 0.25) {
+                const vx = (dx / dist) * speed * dt;
+                const vz = (dz / dist) * speed * dt;
+                pos.x += vx;
+                pos.z += vz;
+                charObj.mesh.rotation.y = Math.atan2(dx, dz);
+
+                // אנימציית הליכה
+                const walkCycle = Math.sin(clock.getElapsedTime() * 14) * 0.5;
+                charObj.leftLeg.rotation.x = walkCycle;
+                charObj.rightLeg.rotation.x = -walkCycle;
+                return false; // עדיין בדרך
+            } else {
+                charObj.leftLeg.rotation.x = 0;
+                charObj.rightLeg.rotation.x = 0;
+                return true; // הגיע ליעד
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. תנועת השחקן
+            let moveX = joyVector.x;
+            let moveZ = joyVector.z;
+
+            if (keys['ArrowUp'] || keys['KeyW']) moveZ -= 1;
+            if (keys['ArrowDown'] || keys['KeyS']) moveZ += 1;
+            if (keys['ArrowLeft'] || keys['KeyA']) moveX -= 1;
+            if (keys['ArrowRight'] || keys['KeyD']) moveX += 1;
+
+            if (moveX !== 0 || moveZ !== 0) {
+                const len = Math.hypot(moveX, moveZ);
+                moveX /= len;
+                moveZ /= len;
+
+                // התאמת כיוון התנועה לזווית המצלמה
+                const sin = Math.sin(cameraAngle);
+                const cos = Math.cos(cameraAngle);
+                const worldX = moveX * cos + moveZ * sin;
+                const worldZ = moveZ * cos - moveX * sin;
+
+                const playerSpeed = 9.5;
+                player.mesh.position.x += worldX * playerSpeed * dt;
+                player.mesh.position.z += worldZ * playerSpeed * dt;
+
+                // הגבלת גבולות עולם
+                player.mesh.position.x = Math.max(-15, Math.min(42, player.mesh.position.x));
+                player.mesh.position.z = Math.max(-14, Math.min(18, player.mesh.position.z));
+
+                player.mesh.rotation.y = Math.atan2(worldX, worldZ);
+
+                const walk = Math.sin(elapsed * 16) * 0.6;
+                player.leftLeg.rotation.x = walk;
+                player.rightLeg.rotation.x = -walk;
+            } else {
+                player.leftLeg.rotation.x = 0;
+                player.rightLeg.rotation.x = 0;
+            }
+
+            // בדיקת אינטראקציות עבור השחקן
+            processCharacterInteractions(player, true);
+
+            // 2. בדיקת קרבה לפדים של השקעה
+            let foundPad = null;
+            for (const pad of investmentPads) {
+                if (!pad.unlocked) {
+                    // אנימציית פעימה לטבעת
+                    const pulse = 1 + Math.sin(elapsed * 5) * 0.06;
+                    pad.ring.scale.set(pulse, pulse, 1);
+
+                    const dist = Math.hypot(player.mesh.position.x - pad.x, player.mesh.position.z - pad.z);
+                    if (dist < 2.2) {
+                        foundPad = pad;
+                    }
+                }
+            }
+
+            if (foundPad) {
+                state.activePad = foundPad;
+                investPrompt.classList.remove('hidden');
+                investBtnText.textContent = `${foundPad.title} - ${foundPad.cost}$`;
+                if (state.money >= foundPad.cost) {
+                    investBtn.classList.remove('opacity-60');
+                } else {
+                    investBtn.classList.add('opacity-60');
+                }
+            } else {
+                state.activePad = null;
+                investPrompt.classList.add('hidden');
+            }
+
+            // 3. חידוש חומרי גלם אוטומטי במחסנים
+            resourceRegenTimer += dt;
+            if (resourceRegenTimer >= 1.8) {
+                resourceRegenTimer = 0;
+                if (state.factoryBuilt && state.woodStock < state.maxWoodStock) {
+                    state.woodStock++;
+                }
+                if (state.cafeBuilt && state.coffeeBeansStock < 6) {
+                    state.coffeeBeansStock++;
+                }
+            }
+
+            // 4. פעולת מכונת הייצור במפעל
+            if (state.factoryBuilt) {
+                if (state.machineInput > 0 && state.productStock < state.maxProductStock) {
+                    state.machineProgress += dt * 0.65;
+                    machineProgressBar.scale.x = Math.min(1, state.machineProgress);
+                    if (state.machineProgress >= 1) {
+                        state.machineProgress = 0;
+                        state.machineInput--;
+                        state.productStock++;
+                        machineProgressBar.scale.x = 0.01;
+                    }
+                } else {
+                    machineProgressBar.scale.x = 0.01;
+                }
+            }
+
+            // 5. פעולת מכונת האספרסו בבית הקפה
+            if (state.cafeBuilt) {
+                if (coffeeMachineInput > 0 && state.coffeeCupsStock < 6) {
+                    state.coffeeMachineProgress += dt * 0.75;
+                    coffeeProgressBar.scale.x = Math.min(1, state.coffeeMachineProgress);
+                    if (state.coffeeMachineProgress >= 1) {
+                        state.coffeeMachineProgress = 0;
+                        coffeeMachineInput--;
+                        state.coffeeCupsStock++;
+                        coffeeProgressBar.scale.x = 0.01;
+                    }
+                } else {
+                    coffeeProgressBar.scale.x = 0.01;
+                }
+            }
+
+            // 6. לוגיקת עובדים אוטומטיים (AI)
+            for (const w of workers) {
+                processCharacterInteractions(w.char, false);
+
+                if (w.role === 'wood') {
+                    // מעביר עצים מהמחסן למכונה
+                    if (w.char.carryCount === 0) {
+                        moveCharacterTowards(w.char, -7, 4, w.speed, dt);
+                    } else {
+                        moveCharacterTowards(w.char, -3.2, -1, w.speed, dt);
+                    }
+                } else if (w.role === 'sales') {
+                    // מעביר מוצרים מוכנים מהמכונה לדוכן המכירה
+                    if (w.char.carryCount === 0) {
+                        moveCharacterTowards(w.char, 3.2, -1, w.speed, dt);
+                    } else {
+                        moveCharacterTowards(w.char, 7, 4, w.speed, dt);
+                    }
+                } else if (w.role === 'cafe') {
+                    // בריסטה: אם יש קפה מוכן מעביר לדלפק, אחרת מביא פולי קפה למכונה
+                    if (w.char.carryingType === 'coffee' && w.char.carryCount > 0) {
+                        moveCharacterTowards(w.char, 33, 4, w.speed, dt);
+                    } else if (w.char.carryingType === 'beans' && w.char.carryCount > 0) {
+                        moveCharacterTowards(w.char, 23, -1, w.speed, dt);
+                    } else if (state.coffeeCupsStock > 0 && counterCoffee < 5) {
+                        moveCharacterTowards(w.char, 29, -1, w.speed, dt);
+                    } else {
+                        moveCharacterTowards(w.char, 19, 4, w.speed, dt);
+                    }
+                }
+            }
+
+            // 7. ניהול לקוחות שבאים לקנות ומשאירים כסף
+            customerSpawnTimer += dt;
+            if (customerSpawnTimer > 3.0) {
+                customerSpawnTimer = 0;
+                const factoryCustomers = customers.filter(c => c.type === 'factory').length;
+                if (state.factoryBuilt && factoryCustomers < 2) {
+                    spawnCustomer('factory');
+                }
+                const cafeCustomers = customers.filter(c => c.type === 'cafe').length;
+                if (state.cafeBuilt && cafeCustomers < 2) {
+                    spawnCustomer('cafe');
+                }
+            }
+
+            for (let i = customers.length - 1; i >= 0; i--) {
+                const c = customers[i];
+                if (!c.leaving) {
+                    const arrived = moveCharacterTowards(c.char, c.targetX, c.targetZ, 4.5, dt);
+                    if (arrived) {
+                        if (c.type === 'factory' && counterProducts > 0) {
+                            counterProducts--;
+                            state.cashPile++; // משאיר 20$
+                            c.leaving = true;
+                            c.targetZ = 18;
+                        } else if (c.type === 'cafe' && counterCoffee > 0) {
+                            counterCoffee--;
+                            state.cafeCashPile++; // משאיר 50$
+                            c.leaving = true;
+                            c.targetZ = 18;
+                        }
+                    }
+                } else {
+                    const left = moveCharacterTowards(c.char, c.targetX, c.targetZ, 5.0, dt);
+                    if (left) {
+                        scene.remove(c.char.mesh);
+                        customers.splice(i, 1);
+                    }
+                }
+            }
+
+            // 8. עדכון ויזואלי של כל הערמות בעולם
+            if (state.factoryBuilt) {
+                syncStackVisuals(woodMeshes, state.woodStock, factoryGroup, -7, 1.0, 4, 'wood');
+                syncStackVisuals(machineOutMeshes, state.productStock, factoryGroup, 3.2, 0.3, -1, 'product');
+                syncStackVisuals(productMeshes, counterProducts, factoryGroup, 7, 1.3, 4, 'product');
+                syncStackVisuals(cashMeshes, state.cashPile, factoryGroup, 7, 0.2, 0, 'cash');
+            }
+            if (state.cafeBuilt) {
+                syncStackVisuals(beansMeshes, state.coffeeBeansStock, cafeGroup, 19, 1.0, 4, 'beans');
+                syncStackVisuals(cafeOutMeshes, state.coffeeCupsStock, cafeGroup, 29, 0.3, -1, 'coffee');
+                syncStackVisuals(coffeeMeshes, counterCoffee, cafeGroup, 33, 1.3, 4, 'coffee');
+                syncStackVisuals(cafeCashMeshes, state.cafeCashPile, cafeGroup, 33, 0.2, 0, 'cash');
+            }
+
+            // 9. מצלמה עוקבת אחרי השחקן בזווית איזומטרית חלקה
+            const camDist = 18;
+            const camHeight = 16;
+            const targetCamX = player.mesh.position.x + Math.sin(cameraAngle) * camDist;
+            const targetCamZ = player.mesh.position.z + Math.cos(cameraAngle) * camDist;
+
+            camera.position.x += (targetCamX - camera.position.x) * 0.08;
+            camera.position.y += (camHeight - camera.position.y) * 0.08;
+            camera.position.z += (targetCamZ - camera.position.z) * 0.08;
+            camera.lookAt(player.mesh.position.x, 1.2, player.mesh.position.z);
+
+            renderer.render(scene, camera);
+        }
+
+        // התאמה לשינוי גודל מסך
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // התחלת המשחק בטעינת החלון
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>

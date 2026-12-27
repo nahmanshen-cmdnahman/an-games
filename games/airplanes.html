@@ -1,0 +1,179 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>משחק מטוסים - אן משחקים</title>
+    <link rel="icon" type="image/png" href="/logos/airplanes.png">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #135;
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #1a2a6c, #b21f1f, #fdbb2d);
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            font-size: 24px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">ניקוד: <span id="score">0</span></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        // הגדרות גודל
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let score = 0;
+        let gameActive = true;
+
+        // אובייקט השחקן
+        const player = {
+            x: 100,
+            y: canvas.height / 2,
+            width: 50,
+            height: 30,
+            color: '#fff'
+        };
+
+        const bullets = [];
+        const enemies = [];
+
+        // האזנה לתנועת עכבר
+        window.addEventListener('mousemove', (e) => {
+            player.y = e.clientY - player.height / 2;
+            player.x = e.clientX - player.width / 2;
+        });
+
+        // ירי בלחיצה
+        window.addEventListener('mousedown', () => {
+            bullets.push({
+                x: player.x + player.width,
+                y: player.y + player.height / 2 - 2,
+                width: 10,
+                height: 4,
+                speed: 10
+            });
+        });
+
+        // יצירת אויבים
+        function spawnEnemy() {
+            if (!gameActive) return;
+            const size = 40;
+            enemies.push({
+                x: canvas.width,
+                y: Math.random() * (canvas.height - size),
+                width: size,
+                height: size * 0.6,
+                speed: 3 + Math.random() * 4,
+                color: '#f00'
+            });
+            setTimeout(spawnEnemy, 1000);
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            // עדכון כדורים
+            bullets.forEach((bullet, bIndex) => {
+                bullet.x += bullet.speed;
+                if (bullet.x > canvas.width) bullets.splice(bIndex, 1);
+            });
+
+            // עדכון אויבים
+            enemies.forEach((enemy, eIndex) => {
+                enemy.x -= enemy.speed;
+
+                // בדיקת התנגשות עם כדור
+                bullets.forEach((bullet, bIndex) => {
+                    if (bullet.x < enemy.x + enemy.width &&
+                        bullet.x + bullet.width > enemy.x &&
+                        bullet.y < enemy.y + enemy.height &&
+                        bullet.y + bullet.height > enemy.y) {
+                        
+                        enemies.splice(eIndex, 1);
+                        bullets.splice(bIndex, 1);
+                        score += 10;
+                        scoreElement.innerText = score;
+                    }
+                });
+
+                // אם האויב עבר את המסך
+                if (enemy.x + enemy.width < 0) {
+                    enemies.splice(eIndex, 1);
+                }
+
+                // התנגשות עם השחקן
+                if (player.x < enemy.x + enemy.width &&
+                    player.x + player.width > enemy.x &&
+                    player.y < enemy.y + enemy.height &&
+                    player.y + player.height > enemy.y) {
+                    gameOver();
+                }
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // ציור שחקן (משולש דמוי מטוס)
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(player.x + player.width, player.y + player.height/2);
+            ctx.lineTo(player.x, player.y + player.height);
+            ctx.fill();
+
+            // ציור כדורים
+            ctx.fillStyle = 'yellow';
+            bullets.forEach(bullet => {
+                ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            });
+
+            // ציור אויבים
+            enemies.forEach(enemy => {
+                ctx.fillStyle = enemy.color;
+                ctx.beginPath();
+                ctx.moveTo(enemy.x + enemy.width, enemy.y);
+                ctx.lineTo(enemy.x, enemy.y + enemy.height/2);
+                ctx.lineTo(enemy.x + enemy.width, enemy.y + enemy.height);
+                ctx.fill();
+            });
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        function gameOver() {
+            gameActive = false;
+            alert("המשחק נגמר! הניקוד שלך: " + score);
+            location.reload();
+        }
+
+        spawnEnemy();
+        draw();
+
+    </script>
+</body>
+</html>
